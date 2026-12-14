@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://snapkitlab.com/" />
+    <link rel="alternate" hreflang="en" href="https://snapkitlab.com/" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh" />
+    <link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/" />
+    <title>SnapKitLab - Free Online JSON, YAML, Excel, CSV &amp; JSONL Converter | 100% Local</title>
+    <meta
+      name="description"
+      content="Fast, 100% client-side developer format conversion toolkit. Convert JSON ⇄ YAML, JSON ⇄ Excel (.xlsx / .csv), and JSONL / NDJSON locally in browser memory with zero server uploads."
+    />
+    <meta
+      name="keywords"
+      content="JSON to YAML, YAML to JSON, JSON to Excel, Excel to JSON, JSON to CSV, JSONL to Excel, NDJSON converter, client-side developer tools, SnapKitLab"
+    />
+    <meta name="robots" content="index, follow" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://snapkitlab.com/" />
+    <meta property="og:site_name" content="SnapKitLab" />
+    <meta
+      property="og:title"
+      content="SnapKitLab - Free Online JSON, YAML, Excel, CSV &amp; JSONL Converter | 100% Local"
+    />
+    <meta
+      property="og:description"
+      content="Bidirectional JSON ⇄ YAML, JSON ⇄ Excel/CSV, and JSONL / NDJSON converter running 100% locally in your browser with zero server uploads."
+    />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:image" content="https://snapkitlab.com/og-cover.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="SnapKitLab - Free Online JSON, YAML, Excel, CSV &amp; JSONL Converter"
+    />
+    <meta
+      name="twitter:description"
+      content="100% client-side JSON ⇄ YAML, JSON ⇄ Excel/CSV, and JSONL / NDJSON converter with nested flattening and zero server uploads."
+    />
+    <meta name="twitter:image" content="https://snapkitlab.com/og-cover.png" />
+
+    <script id="snapkitlab-jsonld" type="application/ld+json">[]</script>
+
+    <script>
+      (function () {
+        try {
+          var savedTheme = localStorage.getItem('snapkitlab-theme');
+          if (savedTheme === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+          var p = window.location.pathname || '/';
+          if (p === '/zh' || p.indexOf('/zh/') === 0) {
+            document.documentElement.lang = 'zh-CN';
+          } else {
+            document.documentElement.lang = 'en';
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

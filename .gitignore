@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build & prerender outputs
+dist/
+.ssr-temp/
+*.tsbuildinfo
+
+# Local deployment bundles & private handoff notes
+snapkitlab-dist.zip
+HANDOFF_LOG.md
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & editor files
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
