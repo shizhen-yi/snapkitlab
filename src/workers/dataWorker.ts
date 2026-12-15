@@ -1,6 +1,7 @@
 import type { ParseErrorInfo, TablePreviewData } from '../types/index.ts';
 import {
   extractAiJsonlDataset,
+  reconcileAiBatchDataset,
   type AiJsonlSummary,
 } from '../utils/aiBatchJsonl.ts';
 import {
@@ -19,6 +20,8 @@ export type WorkerRequest =
       id: number;
       type: 'parse-jsonl-table';
       text: string;
+      requestText?: string;
+      errorText?: string;
       flattenNested: boolean;
       skipInvalidLines: boolean;
       aiCleanExtract: boolean;
@@ -42,6 +45,7 @@ export type WorkerResponse =
       type: 'parse-jsonl-table';
       preview: TablePreviewData;
       summary: AiJsonlSummary;
+      retryJsonl: string;
       error: ParseErrorInfo | null;
       skippedLines: SkippedJsonlLine[];
     }
@@ -90,6 +94,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
           type: 'parse-jsonl-table',
           preview: { columns: [], rows: [], rawRowCount: 0 },
           summary: EMPTY_SUMMARY,
+          retryJsonl: '',
           error: parsed.error,
           skippedLines: parsed.skippedLines,
         };
@@ -97,18 +102,34 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         return;
       }
 
-      const aiResult = extractAiJsonlDataset(parsed.items, req.flattenNested);
-      const preview = req.aiCleanExtract
-        ? aiResult.preview
-        : parsed.items.length > 0
-          ? recordsToTablePreview(parsed.items, req.flattenNested)
-          : { columns: [], rows: [], rawRowCount: 0 };
+      const hasAuxFiles = Boolean(
+        (req.requestText && req.requestText.trim()) ||
+          (req.errorText && req.errorText.trim())
+      );
+      const aiResult = hasAuxFiles
+        ? reconcileAiBatchDataset(parsed.items, req.requestText ?? '', {
+            errorText: req.errorText,
+            flattenFallback: req.flattenNested,
+            skipInvalidLines: req.skipInvalidLines,
+          })
+        : {
+            ...extractAiJsonlDataset(parsed.items, req.flattenNested),
+            retryJsonl: '',
+          };
+
+      const preview =
+        hasAuxFiles || req.aiCleanExtract
+          ? aiResult.preview
+          : parsed.items.length > 0
+            ? recordsToTablePreview(parsed.items, req.flattenNested)
+            : { columns: [], rows: [], rawRowCount: 0 };
 
       const res: WorkerResponse = {
         id: req.id,
         type: 'parse-jsonl-table',
         preview,
         summary: aiResult.summary,
+        retryJsonl: aiResult.retryJsonl,
         error: null,
         skippedLines: parsed.skippedLines,
       };

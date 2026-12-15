@@ -73,16 +73,16 @@ export const PAGES: PageDefinition[] = [
               'Expands nested objects into dot-notation columns (user.address.city) for Excel/CSV and restores them back to structured JSON.',
           },
           {
-            label: 'AI & Log-Ready JSONL / NDJSON',
+            label: 'AI Batch JSONL & custom_id Reconciliation',
             detail:
-              'Convert OpenAI Batch API .jsonl outputs, LLM fine-tuning datasets, and NDJSON server logs directly to Excel, CSV, or JSON arrays.',
+              'Unwrap OpenAI / Anthropic Batch API .jsonl outputs, join input.jsonl + output.jsonl + error.jsonl by custom_id, flag missing/duplicate/failed rows, and export retry.jsonl.',
           },
         ],
         faqs: [
           {
             question: 'Is any JSON, YAML, JSONL, or Excel data uploaded to a server?',
             answer:
-              'No. SnapKitLab runs 100% locally in your browser memory. Payloads, API keys, datasets, and spreadsheets never leave your device.',
+              'No. All file parsing and conversion runs strictly inside your browser memory, and the full MIT open-source code is auditable on GitHub. Only lightweight, cookie-free Cloudflare Web Analytics page metrics are collected (never your files).',
           },
           {
             question: 'Which data formats does SnapKitLab support?',
@@ -125,16 +125,16 @@ export const PAGES: PageDefinition[] = [
               '将深层 JSON 自动展开为 user.address.city 点号列头导出 Excel/CSV，并支持反向还原回嵌套 JSON 结构。',
           },
           {
-            label: '原生支持 JSONL / NDJSON',
+            label: 'AI Batch JSONL 与 custom_id 关联重跑',
             detail:
-              '直接处理 OpenAI Batch API 导出、大模型微调数据集与结构化日志流，一键转成 Excel、CSV 或标准 JSON 数组。',
+              '自动解包 OpenAI / Anthropic Batch API 结果，支持按 custom_id 关联 input.jsonl、output.jsonl 与 error.jsonl，识别缺失/重复/失败任务并一键导出 retry.jsonl。',
           },
         ],
         faqs: [
           {
             question: '我的 JSON、YAML、JSONL 或 Excel 数据会上传到服务器吗？',
             answer:
-              '不会。SnapKitLab 完全在本地浏览器内存中完成解析与导出，不包含任何后端上传接口，敏感配置和业务数据不会离开您的设备。',
+              '不会。所有文件内容与转换计算均在您本地浏览器内存中完成，且项目已基于 MIT 协议在 GitHub 完整开源可查；站点仅使用无 Cookie 的 Cloudflare Web Analytics 统计基础访问量，绝不采集您的文件内容。',
           },
           {
             question: '目前支持哪些数据格式互转？',
@@ -1163,45 +1163,50 @@ export const PAGES: PageDefinition[] = [
     priority: '0.95',
     copy: {
       en: {
-        title: 'OpenAI & Anthropic Batch API JSONL to Excel Converter (100% Local) | SnapKitLab',
+        title: 'OpenAI & Anthropic Batch API JSONL to Excel Converter & custom_id Matcher | SnapKitLab',
         description:
-          'Extract clean custom_id, assistant_output, token usage, and HTTP errors from OpenAI Batch API, Anthropic Message Batches, and LLM fine-tuning .jsonl files into Excel (.xlsx) or CSV locally.',
+          'Convert OpenAI & Anthropic Batch API .jsonl outputs to clean Excel/CSV locally. Match input.jsonl + output.jsonl + error.jsonl by custom_id, detect missing/duplicate/failed tasks, and export retry.jsonl.',
         keywords:
-          'OpenAI Batch API JSONL to Excel, OpenAI batch output to CSV, Anthropic batch JSONL converter, LLM fine-tuning JSONL validator, local AI dataset tool',
+          'OpenAI Batch API JSONL to Excel, OpenAI batch output to CSV, match OpenAI batch custom_id, OpenAI batch retry jsonl, Anthropic batch JSONL converter, LLM fine-tuning JSONL validator',
         h1: 'OpenAI & Anthropic Batch API JSONL to Excel Converter',
         heroSubtitle:
-          'Auto-unwrap response.body.choices[0].message.content, count exact tokens, validate fine-tuning messages, and export clean Excel/CSV locally—even for 50MB+ batch files.',
+          'Unwrap model replies & token totals, optionally join input.jsonl + output.jsonl + error.jsonl by custom_id to spot missing/duplicate/failed rows, and export retry.jsonl—100% locally.',
         navLabel: 'OpenAI Batch → Excel',
-        cardSummary: 'Auto-extract clean model outputs, token counts & errors from OpenAI/Anthropic Batch .jsonl.',
+        cardSummary: 'Unwrap Batch .jsonl replies & tokens, join input/error files by custom_id, and export retry.jsonl.',
         badge: 'AI',
         useCaseTitle: 'Purpose-Built for OpenAI Batch API, Anthropic Batches & Fine-Tuning',
         highlights: [
           {
-            label: 'One-Click Clean Output Unwrapping',
+            label: 'One-Click Clean Output & Token Totals',
             detail:
-              'Automatically extracts custom_id, status_code, model, assistant_output, finish_reason, prompt/completion/total tokens, and error messages into clean columns.',
+              'Automatically extracts custom_id, status_code, model, assistant_output, finish_reason, prompt/completion/total tokens, and error messages for Chat Completions, Responses API, and Anthropic Batches.',
           },
           {
-            label: 'Live Token Usage & Fine-Tuning Validator',
+            label: 'custom_id 3-File Reconciliation & Retry .jsonl',
             detail:
-              'Sums exact Batch API token usage or estimates tokens for fine-tuning messages datasets while flagging invalid roles or missing assistant turns.',
+              'Attach your original input.jsonl and optional error.jsonl to align out-of-order responses side-by-side with prompts, flag missing/duplicate/failed tasks, and export a ready-to-resubmit retry.jsonl.',
           },
           {
-            label: 'Web Worker Large-File Mode (Zero Uploads)',
+            label: 'Web Worker Large-File Mode & MIT Open Source',
             detail:
-              'Files over 1 MB run off the main thread in Large File Fast Mode so confidential customer prompts never freeze your tab or leave your device.',
+              'Files over 1 MB run off the main thread in Large File Fast Mode so confidential prompts stay in browser memory without freezing your tab.',
           },
         ],
         faqs: [
           {
             question: 'How does SnapKitLab clean up OpenAI Batch API .jsonl output files?',
             answer:
-              'Instead of flattening 30+ noisy envelope fields and leaving choices as an escaped JSON string, AI Batch Clean Extract automatically pulls out custom_id, status_code, model, the plain-text assistant_output, token usage, and any error into 9 clean spreadsheet columns.',
+              'Instead of flattening 30+ noisy envelope fields and leaving choices as an escaped JSON string, AI Batch Clean Extract automatically pulls out custom_id, status_code, model, the plain-text assistant_output, token usage, and any error into clean spreadsheet columns.',
+          },
+          {
+            question: 'How do I match out-of-order Batch outputs back to original prompts and retry failed tasks?',
+            answer:
+              'Click "+ input.jsonl" below the editor (and "+ error.jsonl" if OpenAI generated a separate error file). SnapKitLab joins all records by custom_id in your original submission order, flags matched, failed, missing, orphan, and duplicate IDs, and lets you export an exact retry.jsonl for every failed or missing request.',
           },
           {
             question: 'Does it also work with Anthropic Message Batches and fine-tuning datasets?',
             answer:
-              'Yes. SnapKitLab auto-detects OpenAI Chat Completions Batch, OpenAI Responses API Batch, Anthropic Message Batches, and OpenAI-style fine-tuning messages .jsonl files.',
+              'Yes. SnapKitLab auto-detects OpenAI Chat Completions Batch, OpenAI Responses API Batch, Anthropic Message Batches (params/result), and OpenAI-style fine-tuning messages .jsonl files.',
           },
           {
             question: 'Can I filter columns before exporting to Excel or CSV?',
@@ -1211,33 +1216,33 @@ export const PAGES: PageDefinition[] = [
         ],
       },
       zh: {
-        title: 'OpenAI / Anthropic Batch API JSONL 转 Excel 工具（自动净提取 · 零上传）| SnapKitLab',
+        title: 'OpenAI / Anthropic Batch API JSONL 转 Excel 与 custom_id 关联重试工具 | SnapKitLab',
         description:
-          '专为 OpenAI Batch API、Anthropic 批处理与大模型微调 .jsonl 打造：自动解包模型回复正文、汇总 Token 消耗、校验微调格式并导出干净的 Excel / CSV，100% 本地运行。',
+          '专为 OpenAI Batch API、Anthropic 批处理与大模型微调 .jsonl 打造：自动解包回复与 Token 消耗，支持按 custom_id 关联 input.jsonl、output.jsonl 与 error.jsonl，识别缺失/重复/失败任务并一键导出 retry.jsonl。',
         keywords:
-          'OpenAI Batch JSONL转Excel, Anthropic批处理JSONL转表格, 大模型微调JSONL校验, Batch API导出CSV, 纯本地AI数据工具',
+          'OpenAI Batch JSONL转Excel, OpenAI Batch custom_id关联, OpenAI Batch失败重试jsonl, Anthropic批处理JSONL转表格, 大模型微调JSONL校验, 纯本地AI数据工具',
         h1: 'OpenAI / Anthropic Batch API JSONL 转 Excel 专精工具',
         heroSubtitle:
-          '自动解包 response.body.choices 模型回复正文、实时统计 Token 消耗与成功/失败数、校验微调数据集格式，大文件走后台线程不卡顿，敏感 Prompt 零上传。',
+          '自动解包模型回复正文与 Token 统计，支持按 custom_id 关联原始 input.jsonl 与 error.jsonl 排查乱序/缺失/重复/失败任务并一键导出 retry.jsonl，全程本地运行。',
         navLabel: 'OpenAI Batch 转表格',
-        cardSummary: '自动提取 OpenAI/Anthropic Batch 回复正文、Token 统计与报错并导出干净 Excel。',
+        cardSummary: '自动提取回复与 Token，按 custom_id 关联原始请求/报错并导出重试 retry.jsonl。',
         badge: 'AI',
-        useCaseTitle: '为什么专为 AI Batch API 与微调数据集做净提取',
+        useCaseTitle: '为什么专为 AI Batch API 与微调数据集打造',
         highlights: [
           {
-            label: '一键解包模型回复正文，拒绝 30 列杂乱元数据',
+            label: '一键解包模型回复正文与精确 Token 汇总',
             detail:
-              '自动提取 custom_id、status_code、model、assistant_output、finish_reason、Token 消耗与 error，打开 Excel 即可直接人工评测。',
+              '自动适配 OpenAI Chat Completions、Responses API 与 Anthropic Message Batches，提取 custom_id、模型回复正文、Token 消耗与报错，拒绝 30 列杂乱元数据。',
           },
           {
-            label: 'Token 汇总统计 + 微调 Schema 校验',
+            label: '按 custom_id 关联三文件 + 一键导出重试 retry.jsonl',
             detail:
-              '批处理文件自动汇总精确 Token；微调 messages 数据集自动估算 Token 并标出非法 role 或缺失 assistant 回复的行。',
+              '可选导入原始请求 input.jsonl 与单独输出的 error.jsonl，自动按原始顺序将 Prompt 与回复同行拼接，标出缺失、重复、失败任务并一键导出可直接重跑的 retry.jsonl。',
           },
           {
-            label: 'Web Worker 后台大文件模式 + 列筛选导出',
+            label: 'Web Worker 后台大文件模式 + MIT 开源可审计',
             detail:
-              '超过 1 MB 的批处理结果自动进入大文件防卡顿模式，并支持导出前自由勾选所需列，100% 本地内存完成。',
+              '超过 1 MB 的批处理文件自动切入后台线程与大文件防卡顿模式，业务文件始终保留在本地内存，完整源码已在 GitHub 开源。',
           },
         ],
         faqs: [
@@ -1247,14 +1252,19 @@ export const PAGES: PageDefinition[] = [
               '普通工具会把 OpenAI Batch 结果展平出几十列接口元数据，且把 choices 留在单元格里变成一串转义 JSON；本工具的「AI Batch 净提取」会自动解包模型正文和 Token 消耗，输出可直接评审的干净表格。',
           },
           {
+            question: 'OpenAI Batch 返回顺序乱了、失败任务在单独 error.jsonl 里怎么办？',
+            answer:
+              '在左侧编辑器下方点击「+ input.jsonl」导入原始请求文件（有单独错误文件再点「+ error.jsonl」），工具会按 custom_id 自动关联并按原始提交顺序排列，标出缺失、重复与失败行，并支持一键导出可直接重新提交的 retry.jsonl。',
+          },
+          {
             question: '支持 Anthropic Message Batches 和大模型微调格式吗？',
             answer:
-              '支持。工具会自动识别 OpenAI Chat Completions Batch、Responses API Batch、Anthropic Batch 以及标准 messages 微调数据集。',
+              '支持。工具会自动识别 OpenAI Chat Completions Batch、Responses API Batch、Anthropic Batch（含 params / result 结构）以及标准 messages 微调数据集。',
           },
           {
             question: '上传几十 MB 的批处理文件或私有 Prompt 安全吗？',
             answer:
-              '完全安全且流畅。所有解析与导出都在浏览器本地 Web Worker 后台线程完成，绝不上传任何服务器。',
+              '安全且流畅。转换解析与导出全程在您本地浏览器 Web Worker 内存中完成，不会将业务文件上传至任何服务器。',
           },
         ],
       },
@@ -1305,29 +1315,29 @@ export const PAGES: PageDefinition[] = [
     priority: '0.85',
     copy: {
       en: {
-        title: 'How to Convert OpenAI & Anthropic Batch API JSONL to Excel Without Python | SnapKitLab',
+        title: 'How to Convert OpenAI & Anthropic Batch API JSONL to Excel & Match custom_id | SnapKitLab',
         description:
-          'Step-by-step guide to cleanly extracting custom_id, model replies, token counts, and HTTP errors from OpenAI & Anthropic Batch API .jsonl outputs into Excel locally.',
+          'Step-by-step guide to extracting clean model replies and tokens from OpenAI & Anthropic Batch JSONL, reconciling input.jsonl + output.jsonl + error.jsonl by custom_id, and exporting retry.jsonl locally.',
         keywords:
-          'how to convert OpenAI Batch API JSONL to Excel, OpenAI batch output excel without python, Anthropic batch jsonl csv',
+          'how to convert OpenAI Batch API JSONL to Excel, match OpenAI batch custom_id, OpenAI batch error.jsonl retry, Anthropic batch jsonl csv',
         h1: 'How to Convert OpenAI & Anthropic Batch API JSONL to Excel Without Python',
         heroSubtitle:
-          'Extract clean assistant outputs, token usage, and failed rows from Batch API .jsonl files 100% locally.',
+          'Extract clean replies & token totals, reconcile input/output/error files by custom_id, and export failed tasks as retry.jsonl locally.',
         navLabel: 'OpenAI Batch JSONL Guide',
-        cardSummary: 'Cleanly unwrap OpenAI & Anthropic Batch API .jsonl outputs into Excel without Python.',
+        cardSummary: 'Unwrap Batch .jsonl outputs, match input/error files by custom_id, and export retry.jsonl.',
         useCaseTitle: 'Guide',
         highlights: [],
         faqs: [],
       },
       zh: {
-        title: '不用写 Python：OpenAI / Anthropic Batch API JSONL 转 Excel 实战指南 | SnapKitLab',
+        title: '不用写 Python：OpenAI / Anthropic Batch JSONL 转 Excel 与 custom_id 关联重试指南 | SnapKitLab',
         description:
-          '教你如何绕开普通工具 30 多列杂乱元数据，纯本地一键提取 OpenAI / Anthropic Batch JSONL 的模型回复、Token 统计与报错并导出干净 Excel。',
-        keywords: 'OpenAI Batch JSONL转Excel教程, 不用Python转JSONL, Anthropic Batch导出表格',
+          '教你如何绕开普通工具 30 多列杂乱元数据，纯本地提取模型回复与 Token、按 custom_id 关联 input.jsonl / output.jsonl / error.jsonl 并一键导出失败重试 retry.jsonl。',
+        keywords: 'OpenAI Batch JSONL转Excel教程, OpenAI Batch custom_id关联, Batch失败重试jsonl, Anthropic Batch导出表格',
         h1: '不用写 Python：如何将 OpenAI / Anthropic Batch API 的 JSONL 一键转成干净的 Excel',
-        heroSubtitle: '自动解包模型正文与 Token 消耗，大文件本地秒转不卡顿。',
+        heroSubtitle: '自动解包模型正文与 Token 消耗，支持三文件 custom_id 关联与失败任务 retry.jsonl 导出。',
         navLabel: 'OpenAI Batch 指南',
-        cardSummary: '不用写脚本，纯本地将 OpenAI / Anthropic Batch JSONL 导出干净 Excel。',
+        cardSummary: '不用写脚本，纯本地将 Batch JSONL 导出干净 Excel 并一键生成失败重试 retry.jsonl。',
         useCaseTitle: '实战指南',
         highlights: [],
         faqs: [],
@@ -1492,13 +1502,13 @@ export const PAGES: PageDefinition[] = [
       en: {
         title: 'Privacy Policy | SnapKitLab',
         description:
-          'SnapKitLab Privacy Policy: 100% client-side processing with zero server uploads, localStorage preferences, and Google AdSense third-party cookie disclosures.',
-        keywords: 'SnapKitLab privacy policy, client-side data privacy, Google AdSense cookies',
+          'SnapKitLab Privacy Policy: local browser file processing, MIT open-source verification, cookie-free Cloudflare Web Analytics, and Google AdSense disclosures.',
+        keywords: 'SnapKitLab privacy policy, client-side data privacy, MIT open source converter, Cloudflare Web Analytics',
         h1: 'Privacy Policy',
         heroSubtitle:
-          'Your files and payloads never leave your browser. Read how SnapKitLab handles local preferences and third-party advertising cookies.',
+          'Your files and conversion payloads are processed locally in browser memory. Read our MIT open-source verification and analytics disclosures.',
         navLabel: 'Privacy Policy',
-        cardSummary: 'How SnapKitLab protects your data with 100% local processing.',
+        cardSummary: 'Local browser processing, MIT open-source verification, and analytics disclosures.',
         useCaseTitle: 'Privacy Policy',
         highlights: [],
         faqs: [],
@@ -1506,12 +1516,12 @@ export const PAGES: PageDefinition[] = [
       zh: {
         title: '隐私政策 (Privacy Policy) | SnapKitLab',
         description:
-          'SnapKitLab 隐私政策说明：100% 本地浏览器处理零上传承诺、localStorage 偏好设置及 Google AdSense 第三方广告 Cookie 披露。',
-        keywords: 'SnapKitLab 隐私政策, 本地处理隐私说明, AdSense Cookie 说明',
+          'SnapKitLab 隐私政策：业务文件本地浏览器处理、MIT 开源代码审计说明、Cloudflare Web Analytics 匿名统计与 Google AdSense 披露。',
+        keywords: 'SnapKitLab 隐私政策, 本地处理隐私说明, MIT开源验证, Cloudflare Web Analytics',
         h1: '隐私政策 (Privacy Policy)',
-        heroSubtitle: '您的数据始终留在本地浏览器内存中。了解我们的零上传原则与第三方 Cookie 说明。',
+        heroSubtitle: '您的业务文件内容始终在浏览器本地处理。查看我们的 MIT 开源可验证说明、匿名访问统计与广告 Cookie 披露。',
         navLabel: '隐私政策',
-        cardSummary: '了解 SnapKitLab 的零上传隐私承诺与 Cookie 说明。',
+        cardSummary: '了解本地处理承诺、MIT 开源核查说明与统计/广告披露。',
         useCaseTitle: '隐私政策',
         highlights: [],
         faqs: [],
@@ -1652,6 +1662,13 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
   const homeUrl = buildCanonicalUrl('home', language);
   const schemas: Record<string, unknown>[] = [];
 
+  const orgEntity = {
+    '@type': 'Organization',
+    name: SITE_NAME,
+    url: SITE_ORIGIN,
+    sameAs: ['https://github.com/snapkitlab/snapkitlab'],
+  };
+
   if (pageId === 'home') {
     schemas.push({
       '@context': 'https://schema.org',
@@ -1660,6 +1677,7 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       url: homeUrl,
       description: copy.description,
       inLanguage: language === 'zh' ? 'zh-CN' : 'en',
+      publisher: orgEntity,
     });
   } else if (page.category === 'guides' && pageId !== 'guides') {
     schemas.push({
@@ -1670,17 +1688,9 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       url,
       inLanguage: language === 'zh' ? 'zh-CN' : 'en',
       datePublished: '2026-12-14',
-      dateModified: '2026-12-14',
-      author: {
-        '@type': 'Organization',
-        name: SITE_NAME,
-        url: SITE_ORIGIN,
-      },
-      publisher: {
-        '@type': 'Organization',
-        name: SITE_NAME,
-        url: SITE_ORIGIN,
-      },
+      dateModified: pageId === 'guide-openai-batch-jsonl' ? '2026-12-15' : '2026-12-14',
+      author: orgEntity,
+      publisher: orgEntity,
     });
   } else if (page.isTool) {
     schemas.push({
@@ -1689,6 +1699,8 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       name: copy.h1,
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Any (Web Browser)',
+      softwareVersion: '1.1.0',
+      license: 'https://opensource.org/licenses/MIT',
       url,
       description: copy.description,
       inLanguage: language === 'zh' ? 'zh-CN' : 'en',
@@ -1697,11 +1709,7 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
         price: '0',
         priceCurrency: 'USD',
       },
-      publisher: {
-        '@type': 'Organization',
-        name: SITE_NAME,
-        url: SITE_ORIGIN,
-      },
+      publisher: orgEntity,
     });
   }
 

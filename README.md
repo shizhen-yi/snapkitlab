@@ -21,7 +21,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-indigo.svg" />
   <img alt="100% Client-Side" src="https://img.shields.io/badge/Privacy-100%25%20Client--Side-10b981.svg" />
-  <img alt="Tests" src="https://img.shields.io/badge/Tests-33%20Suites%20%2B%2010%2C200%2B%20Fuzz-blue.svg" />
+  <img alt="Tests" src="https://img.shields.io/badge/Tests-38%20Suites%20%2B%2010%2C200%2B%20Fuzz-blue.svg" />
   <img alt="React 19 + TypeScript" src="https://img.shields.io/badge/Stack-React%2019%20%2B%20Vite%208%20%2B%20TS-slate.svg" />
 </p>
 
@@ -37,14 +37,15 @@ Most online JSON/YAML/Excel converters either upload your proprietary configs an
 
 | Tool | Live Route | Highlights |
 | :--- | :--- | :--- |
-| **OpenAI & Anthropic Batch JSONL** | [`/openai-batch-jsonl-to-excel`](https://snapkitlab.com/openai-batch-jsonl-to-excel) | Auto-unwraps nested `response.body.choices[0].message.content`, HTTP error codes, prompt/completion token counts, and validates LLM fine-tuning `messages` schemas |
+| **OpenAI & Anthropic Batch JSONL** | [`/openai-batch-jsonl-to-excel`](https://snapkitlab.com/openai-batch-jsonl-to-excel) | Auto-unwraps nested replies & token usage, **reconciles `input.jsonl` + `output.jsonl` + separate `error.jsonl` by `custom_id`**, flags missing/duplicate/failed rows, and **exports 1-click `retry.jsonl`** |
 | **JSONL / NDJSON Workbench** | [`/jsonl-to-excel`](https://snapkitlab.com/jsonl-to-excel) | Bidirectional JSONL ⇄ Excel / CSV / JSON with skip-invalid-lines mode, column selector, and `>1 MB` Large File Fast Mode |
 | **JSON ⇄ Excel / CSV / TSV** | [`/json-to-excel`](https://snapkitlab.com/json-to-excel) · [`/excel-to-json`](https://snapkitlab.com/excel-to-json) | Nested dot-notation flattening & restore, direct **Ctrl+V paste** from Excel/WPS/Sheets, API envelope unwrap (`{ code, data: [...] }`), and **Multi-Sheet `.xlsx` export** |
 | **JSON ⇄ YAML** | [`/json-to-yaml`](https://snapkitlab.com/json-to-yaml) · [`/yaml-to-json`](https://snapkitlab.com/yaml-to-json) | Live bidirectional sync, CodeMirror 6 with `Ctrl+F` search, line-accurate error highlighting, drag-and-drop file import, and 1-click lenient JSON **Auto-Fix** |
 
 ## Real-World Edge Cases Solved
 
-- **100% Local Privacy**: Zero backend API calls, zero file uploads. Inspect `src/` or DevTools Network tab to verify.
+- **100% Local File Processing**: All conversion runs in browser memory with zero payload uploads (the live site uses cookie-free Cloudflare Web Analytics for aggregate page metrics only, never your files). Inspect `src/` or DevTools Network tab during conversion, or self-host offline.
+- **OpenAI & Anthropic Batch 3-File Reconciliation**: Aligns out-of-order `output.jsonl` and separate `error.jsonl` against original `input.jsonl` by `custom_id` (Chat Completions, Responses API, and Anthropic Message Batches), flags missing/duplicate/orphan/failed rows, and exports an exact `retry.jsonl` for re-submission.
 - **Background Web Worker**: Offloads large JSON/JSONL parsing and `.xlsx`/`.csv` binary generation off the main UI thread.
 - **Lenient JSON Auto-Fix**: Character-level repair for `//` & `/* */` comments, trailing commas, single quotes, unquoted keys, UTF-8 BOM (`\uFEFF`), and Python `True`/`False`/`None`.
 - **19-Digit Snowflake / BigInt ID Guard**: Detects integers `>15` digits that would lose precision in IEEE-754 JS numbers and protects them as exact strings with one click.
@@ -54,7 +55,7 @@ Most online JSON/YAML/Excel converters either upload your proprietary configs an
   - **Local-calendar Excel date formatting**: Fixes SheetJS UTC timezone drift (`2026-12-14` stays `2026-12-14`, never shifts to `2026-12-13T16:00:00.000Z`).
   - **WPS `.xlsx` compatibility**: Automatically skips merged banner title rows, fills vertical/horizontal merged cells, and drops blank ghost rows and phantom `__EMPTY` columns.
   - **Excel 32,767-char cell limit guard**: Safely truncates oversized `.xlsx` cells to prevent corrupt workbooks while keeping `.csv` exports 100% untruncated.
-- **Battle-Tested**: 33 automated test suites including **10,200+ randomized fuzzing & stress tests** covering prototype-pollution keys (`__proto__`, `toString`, `valueOf`), circular YAML anchors, and 200-level nesting.
+- **Battle-Tested**: 38 automated test suites including **10,200+ randomized fuzzing & stress tests** covering prototype-pollution keys (`__proto__`, `toString`, `valueOf`), circular YAML anchors, and 200-level nesting.
 
 ## Quick Start (Local Development & Self-Hosting)
 

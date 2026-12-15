@@ -183,6 +183,28 @@ export interface Translations {
   exportMultiSheetXlsx: (sheetCount: number) => string;
   toastMultiSheetExported: (filename: string, sheetCount: number) => string;
   dropFileOverlay: string;
+
+  // Batch Request + Output Reconciliation & Retry Export
+  githubRepoTitle: string;
+  batchJoinTitle: string;
+  batchJoinHint: string;
+  batchUploadInputBtn: string;
+  batchUploadErrorBtn: string;
+  batchPasteInputBtn: string;
+  batchLoadPairSampleBtn: string;
+  batchInputPlaceholder: string;
+  batchErrorPlaceholder: string;
+  batchClearAux: string;
+  batchSummaryMatched: (matched: number, totalReq: number) => string;
+  batchSummaryMissing: (n: number) => string;
+  batchSummaryDuplicates: (n: number) => string;
+  batchSummaryOrphans: (n: number) => string;
+  batchSummaryErrorFile: (n: number) => string;
+  batchExportRetryBtn: (n: number) => string;
+  batchPairSampleLoaded: string;
+  batchRetryExported: (filename: string, count: number) => string;
+  batchRequestErrorPrefix: (line: number, msg: string) => string;
+  batchErrorFileErrorPrefix: (line: number, msg: string) => string;
 }
 
 const en: Translations = {
@@ -374,6 +396,30 @@ const en: Translations = {
   exportMultiSheetXlsx: (n) => `Export Multi-Sheet .xlsx (${n})`,
   toastMultiSheetExported: (filename, n) => `Exported ${filename} (${n} sheets)`,
   dropFileOverlay: 'Drop file here to import',
+
+  githubRepoTitle: 'View MIT open-source repository on GitHub',
+  batchJoinTitle: 'Optional: Match input.jsonl & error.jsonl by custom_id',
+  batchJoinHint:
+    'Join original prompts with out-of-order Batch results, detect missing/duplicate/failed tasks, and export retry.jsonl.',
+  batchUploadInputBtn: '+ input.jsonl',
+  batchUploadErrorBtn: '+ error.jsonl',
+  batchPasteInputBtn: 'Paste',
+  batchLoadPairSampleBtn: 'Pair Demo',
+  batchInputPlaceholder:
+    'Paste original Batch request input.jsonl lines here (matched by custom_id)...',
+  batchErrorPlaceholder:
+    'Optional: paste separate OpenAI Batch error.jsonl lines here...',
+  batchClearAux: 'Clear',
+  batchSummaryMatched: (matched, totalReq) => `Matched ${matched}/${totalReq}`,
+  batchSummaryMissing: (n) => `${n} missing`,
+  batchSummaryDuplicates: (n) => `${n} dup`,
+  batchSummaryOrphans: (n) => `${n} orphan`,
+  batchSummaryErrorFile: (n) => `+${n} error.jsonl`,
+  batchExportRetryBtn: (n) => `Export Retry .jsonl (${n})`,
+  batchPairSampleLoaded: 'Loaded matched OpenAI Batch input + output sample (with 1 failed & 1 missing task)',
+  batchRetryExported: (filename, count) => `Exported ${filename} (${count} retryable requests)`,
+  batchRequestErrorPrefix: (line, msg) => `input.jsonl line ${line}: ${msg}`,
+  batchErrorFileErrorPrefix: (line, msg) => `error.jsonl line ${line}: ${msg}`,
 };
 
 const zh: Translations = {
@@ -561,6 +607,30 @@ const zh: Translations = {
   exportMultiSheetXlsx: (n) => `导出多工作表 .xlsx (${n}个)`,
   toastMultiSheetExported: (filename, n) => `已导出 ${filename}（共 ${n} 个工作表）`,
   dropFileOverlay: '松开鼠标即可导入文件',
+
+  githubRepoTitle: '在 GitHub 查看 MIT 开源代码',
+  batchJoinTitle: '可选：按 custom_id 关联原始 input.jsonl / error.jsonl',
+  batchJoinHint:
+    '将原始 Prompt 与乱序返回结果同行拼接，自动识别缺失/重复/失败任务，并一键导出 retry.jsonl 重跑。',
+  batchUploadInputBtn: '+ input.jsonl',
+  batchUploadErrorBtn: '+ error.jsonl',
+  batchPasteInputBtn: '粘贴',
+  batchLoadPairSampleBtn: '关联示例',
+  batchInputPlaceholder:
+    '在此粘贴原始批处理请求 input.jsonl（按 custom_id 自动对齐）...',
+  batchErrorPlaceholder:
+    '可选：在此粘贴 OpenAI 单独输出的 error.jsonl 失败任务文件...',
+  batchClearAux: '清除',
+  batchSummaryMatched: (matched, totalReq) => `已匹配 ${matched}/${totalReq}`,
+  batchSummaryMissing: (n) => `${n} 缺失`,
+  batchSummaryDuplicates: (n) => `${n} 重复`,
+  batchSummaryOrphans: (n) => `${n} 未匹配返回`,
+  batchSummaryErrorFile: (n) => `+${n} error.jsonl`,
+  batchExportRetryBtn: (n) => `导出重试 .jsonl (${n})`,
+  batchPairSampleLoaded: '已加载 OpenAI Batch 请求+结果关联示例（含 1 条失败与 1 条缺失任务）',
+  batchRetryExported: (filename, count) => `已导出 ${filename}（共 ${count} 条待重跑请求）`,
+  batchRequestErrorPrefix: (line, msg) => `input.jsonl 第 ${line} 行：${msg}`,
+  batchErrorFileErrorPrefix: (line, msg) => `error.jsonl 第 ${line} 行：${msg}`,
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = { en, zh };

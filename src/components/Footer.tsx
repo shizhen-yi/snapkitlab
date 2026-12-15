@@ -105,6 +105,14 @@ export function Footer({ pageId, language, isToolPage, onNavigate }: FooterProps
             {isZh ? '服务条款' : 'Terms'}
           </a>
           <a
+            href="https://github.com/snapkitlab/snapkitlab"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 transition-colors hover:text-indigo-500 dark:hover:text-indigo-300"
+          >
+            <span>{isZh ? 'MIT 开源' : 'MIT Open Source'}</span>
+          </a>
+          <a
             href="mailto:contact@snapkitlab.com"
             title="contact@snapkitlab.com"
             className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] transition-colors hover:text-indigo-500 dark:hover:text-indigo-300"

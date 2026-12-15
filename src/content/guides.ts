@@ -43,13 +43,13 @@ export const GUIDES: GuideDefinition[] = [
       en: {
         title: 'How to Convert OpenAI & Anthropic Batch API JSONL to Excel Without Python',
         summary:
-          'Why generic JSONL converters turn OpenAI Batch API outputs into 30+ unreadable columns—and how to cleanly extract custom_id, assistant_output, token usage, and errors locally in your browser.',
-        readTime: '4 min read',
-        publishedDate: '2026-12-14',
+          'Why generic JSONL converters turn OpenAI Batch API outputs into 30+ unreadable columns—and how to extract replies, match input.jsonl + output.jsonl + error.jsonl by custom_id, and export retry.jsonl locally.',
+        readTime: '5 min read',
+        publishedDate: '2026-12-15',
         tag: 'AI / LLM Workflows',
         ctaLabel: 'Open OpenAI Batch JSONL → Excel Tool',
         ctaDescription:
-          'Auto-detects OpenAI Chat Completions, Responses API, Anthropic Message Batches, and Fine-Tuning datasets—100% locally in browser memory.',
+          'Unwraps OpenAI & Anthropic Batch replies and token totals, reconciles input/output/error files by custom_id, and exports retry.jsonl—100% locally in browser memory.',
         sections: [
           {
             heading: 'Why Generic JSONL-to-Excel Converters Fail on Batch API Outputs',
@@ -76,10 +76,22 @@ export const GUIDES: GuideDefinition[] = [
             ],
           },
           {
+            heading: 'Joining Out-of-Order Outputs, Separate error.jsonl & Exporting Retry Tasks',
+            paragraphs: [
+              'Two real-world quirks catch almost every OpenAI Batch user off guard: first, OpenAI does not guarantee that output.jsonl stays in your original submission order, and output lines omit your original user prompts. Second, failed or expired requests are often written into a separate error.jsonl file.',
+              'In SnapKitLab, click "+ input.jsonl" (and optionally "+ error.jsonl") right below the JSONL editor—or click "Pair Demo" to try a sample pair immediately. The local reconciliation engine matches all three files by custom_id in your original submission order:',
+            ],
+            bullets: [
+              'Side-by-side Prompt & Reply: puts request_system, request_prompt, and assistant_output on the same Excel row.',
+              'Automatic Anomaly Flags: highlights ok, failed, missing_response, orphan_response, and duplicate custom_id entries (dup_request / dup_response).',
+              '1-Click retry.jsonl Export: bundles the exact original request lines for every failed or missing custom_id so you can re-upload directly to the Batch API without re-running completed tasks.',
+            ],
+          },
+          {
             heading: 'Handling Huge Batch Files and Confidential Prompts Safely',
             paragraphs: [
               'Batch API outputs routinely contain customer emails, support tickets, or proprietary evaluation prompts that should never be uploaded to random third-party servers. Large jobs can also exceed 10 MB and freeze standard browser editors.',
-              'SnapKitLab runs 100% client-side using a background Web Worker. Files over 1 MB automatically enter Large File Fast Mode—bypassing heavy editor DOM rendering while keeping full table pagination, column filtering, and instant .xlsx / UTF-8 BOM .csv export.',
+              'SnapKitLab is MIT open-source and runs file conversion 100% locally in browser memory via a background Web Worker. Files over 1 MB automatically enter Large File Fast Mode—bypassing heavy editor DOM rendering while keeping full table pagination, column filtering, and instant .xlsx / UTF-8 BOM .csv / retry.jsonl export.',
             ],
           },
         ],
@@ -87,13 +99,13 @@ export const GUIDES: GuideDefinition[] = [
       zh: {
         title: '不用写 Python：如何将 OpenAI / Anthropic Batch API 的 JSONL 一键转成干净的 Excel',
         summary:
-          '为什么普通 JSONL 转换器会把 OpenAI Batch 结果展平出 30 多列天书？教你用纯本地工具自动提取 custom_id、模型回复正文、Token 消耗与失败原因。',
-        readTime: '4 分钟阅读',
-        publishedDate: '2026-12-14',
+          '为什么普通 JSONL 转换器会把 OpenAI Batch 结果展平出 30 多列天书？教你用纯本地工具自动提取回复正文与 Token，并按 custom_id 关联 input.jsonl / output.jsonl / error.jsonl 一键导出重试 retry.jsonl。',
+        readTime: '5 分钟阅读',
+        publishedDate: '2026-12-15',
         tag: 'AI / 大模型工程',
         ctaLabel: '立即打开 OpenAI Batch JSONL → Excel 工具',
         ctaDescription:
-          '自动识别 OpenAI Batch、Anthropic Batch 与微调 messages 数据集，100% 本地浏览器解析，敏感 Prompt 零上传。',
+          '自动解包 OpenAI / Anthropic Batch 回复与 Token 消耗，支持三文件 custom_id 关联和一键导出 retry.jsonl，全程本地内存运行。',
         sections: [
           {
             heading: '为什么普通 JSONL 转 Excel 工具处理 Batch API 结果很难用？',
@@ -107,7 +119,7 @@ export const GUIDES: GuideDefinition[] = [
             },
           },
           {
-            heading: '评测与业务分析真正需要的 9 个干净字段',
+            heading: '评测与业务分析真正需要的核心干净字段',
             paragraphs: [
               '开启 SnapKitLab 的「AI Batch 净提取」后，无需写任何 Python / pandas 脚本，工具会自动把每行精准拆成以下干净列，并支持导出前按需勾选列：',
             ],
@@ -120,10 +132,22 @@ export const GUIDES: GuideDefinition[] = [
             ],
           },
           {
+            heading: '解决 Batch 乱序与独立 error.jsonl：按 custom_id 关联并一键导出 retry.jsonl',
+            paragraphs: [
+              '真实跑过 OpenAI Batch API 都会遇到两个棘手细节：第一，output.jsonl 的返回顺序不一定与提交顺序一致，且不含原始 Prompt；第二，失败或过期任务往往会被单独写入一份 error.jsonl 文件。',
+              '在 SnapKitLab 编辑器下方点击「+ input.jsonl」（有单独错误文件可再点「+ error.jsonl」），或直接点上方「关联示例」体验，本地引擎会自动按 custom_id 将三份文件按原始提交顺序对齐：',
+            ],
+            bullets: [
+              '原始 Prompt 与模型回复同行对照：直接把 request_system、request_prompt 与 assistant_output 合并进同一张 Excel 表格。',
+              '异常任务一目了然：自动标记 ok、failed、missing_response（缺失返回）、orphan_response（未匹配返回）及重复 custom_id。',
+              '一键导出重试 retry.jsonl：自动打包所有「失败 + 缺失」任务的原始请求行，无需手写脚本即可直接重新提交给 Batch API 补跑。',
+            ],
+          },
+          {
             heading: '大文件防卡顿与敏感 Prompt 隐私保护',
             paragraphs: [
               'Batch API 输出往往包含用户聊天记录、内部知识库或私有评测集，绝对不适合上传到不明第三方服务器。同时动辄几万行、数十 MB 的 .jsonl 很容易把普通网页编辑器卡死。',
-              'SnapKitLab 内置 Web Worker 后台线程与「大文件防卡顿模式」：上传超过 1 MB 的 .jsonl 时自动跳过笨重的代码编辑器全量 DOM 渲染，直接在本地内存完成分页预览、列筛选与 .xlsx / 防乱码 .csv 导出。',
+              'SnapKitLab 已基于 MIT 协议完整开源，内置 Web Worker 后台线程与「大文件防卡顿模式」：上传超过 1 MB 的 .jsonl 时自动跳过笨重的代码编辑器全量 DOM 渲染，直接在本地内存完成分页预览、列筛选与 .xlsx / 防乱码 .csv / retry.jsonl 导出。',
             ],
           },
         ],

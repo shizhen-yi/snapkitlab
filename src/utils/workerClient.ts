@@ -2,6 +2,7 @@ import type { ParseErrorInfo, TablePreviewData } from '../types/index.ts';
 import type { WorkerRequest, WorkerResponse } from '../workers/dataWorker.ts';
 import {
   extractAiJsonlDataset,
+  reconcileAiBatchDataset,
   type AiJsonlSummary,
 } from './aiBatchJsonl.ts';
 import {
@@ -113,6 +114,7 @@ function sendWorkerRequest(
 export interface JsonlTableParseOutput {
   preview: TablePreviewData;
   summary: AiJsonlSummary;
+  retryJsonl: string;
   error: ParseErrorInfo | null;
   skippedLines: SkippedJsonlLine[];
 }
@@ -120,6 +122,8 @@ export interface JsonlTableParseOutput {
 export function parseJsonlTableSync(
   text: string,
   options: {
+    requestText?: string;
+    errorText?: string;
     flattenNested: boolean;
     skipInvalidLines: boolean;
     aiCleanExtract: boolean;
@@ -143,21 +147,38 @@ export function parseJsonlTableSync(
         isEstimatedTokens: false,
         schemaIssueCount: 0,
       },
+      retryJsonl: '',
       error: parsed.error,
       skippedLines: parsed.skippedLines,
     };
   }
 
-  const aiResult = extractAiJsonlDataset(parsed.items, options.flattenNested);
-  const preview = options.aiCleanExtract
-    ? aiResult.preview
-    : parsed.items.length > 0
-      ? recordsToTablePreview(parsed.items, options.flattenNested)
-      : { columns: [], rows: [], rawRowCount: 0 };
+  const hasAuxFiles = Boolean(
+    (options.requestText && options.requestText.trim()) ||
+      (options.errorText && options.errorText.trim())
+  );
+  const aiResult = hasAuxFiles
+    ? reconcileAiBatchDataset(parsed.items, options.requestText ?? '', {
+        errorText: options.errorText,
+        flattenFallback: options.flattenNested,
+        skipInvalidLines: options.skipInvalidLines,
+      })
+    : {
+        ...extractAiJsonlDataset(parsed.items, options.flattenNested),
+        retryJsonl: '',
+      };
+
+  const preview =
+    hasAuxFiles || options.aiCleanExtract
+      ? aiResult.preview
+      : parsed.items.length > 0
+        ? recordsToTablePreview(parsed.items, options.flattenNested)
+        : { columns: [], rows: [], rawRowCount: 0 };
 
   return {
     preview,
     summary: aiResult.summary,
+    retryJsonl: aiResult.retryJsonl,
     error: null,
     skippedLines: parsed.skippedLines,
   };
@@ -166,18 +187,26 @@ export function parseJsonlTableSync(
 export async function parseJsonlTableAsync(
   text: string,
   options: {
+    requestText?: string;
+    errorText?: string;
     flattenNested: boolean;
     skipInvalidLines: boolean;
     aiCleanExtract: boolean;
   }
 ): Promise<JsonlTableParseOutput> {
-  if (text.length < WORKER_OFFLOAD_THRESHOLD_BYTES) {
+  const combinedLength =
+    text.length +
+    (options.requestText?.length ?? 0) +
+    (options.errorText?.length ?? 0);
+  if (combinedLength < WORKER_OFFLOAD_THRESHOLD_BYTES) {
     return parseJsonlTableSync(text, options);
   }
   try {
     const res = await sendWorkerRequest({
       type: 'parse-jsonl-table',
       text,
+      requestText: options.requestText,
+      errorText: options.errorText,
       flattenNested: options.flattenNested,
       skipInvalidLines: options.skipInvalidLines,
       aiCleanExtract: options.aiCleanExtract,
@@ -186,6 +215,7 @@ export async function parseJsonlTableAsync(
       return {
         preview: res.preview,
         summary: res.summary,
+        retryJsonl: res.retryJsonl,
         error: res.error,
         skippedLines: res.skippedLines,
       };

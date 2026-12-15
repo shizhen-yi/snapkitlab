@@ -7,10 +7,12 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Cpu,
+  Download,
   FileCode2,
   FileSpreadsheet,
   FileUp,
   Layers,
+  Link2,
   ListTree,
   Minimize2,
   Sparkles,
@@ -24,6 +26,7 @@ import type { ParsedWorkbook, ThemeMode } from '../types';
 import {
   SAMPLE_FINETUNE_JSONL,
   SAMPLE_OPENAI_BATCH_JSONL,
+  SAMPLE_OPENAI_BATCH_REQUEST_JSONL,
 } from '../utils/aiBatchJsonl';
 import { parseWorkbookFile } from '../utils/excelJson';
 import {
@@ -101,26 +104,47 @@ export function JsonlConverter({
   const [selectedColumns, setSelectedColumns] = useState<string[] | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
+  // Optional Batch Request (input.jsonl) & Separate Error (error.jsonl) reconciliation state
+  const [requestJsonl, setRequestJsonl] = useState<string>('');
+  const [requestFileName, setRequestFileName] = useState<string>('');
+  const [errorJsonl, setErrorJsonl] = useState<string>('');
+  const [errorFileName, setErrorFileName] = useState<string>('');
+  const [showAuxPaste, setShowAuxPaste] = useState<boolean>(false);
+  const reqFileInputRef = useRef<HTMLInputElement | null>(null);
+  const errFileInputRef = useRef<HTMLInputElement | null>(null);
+
   // Worker-backed async parse result for large payloads
   const [asyncTableState, setAsyncTableState] = useState<{
     key: string;
     result: JsonlTableParseOutput;
   } | null>(null);
 
-  const isLargePayload = jsonlInput.length >= WORKER_OFFLOAD_THRESHOLD_BYTES;
+  const combinedPayloadLength =
+    jsonlInput.length + requestJsonl.length + errorJsonl.length;
+  const isLargePayload = combinedPayloadLength >= WORKER_OFFLOAD_THRESHOLD_BYTES;
   const parseRequestKey = isLargePayload
-    ? `${jsonlInput.length}:${jsonlInput.slice(0, 48)}:${jsonlInput.slice(-48)}:${flattenNested}:${skipInvalidLines}:${aiCleanExtract}`
+    ? `${jsonlInput.length}:${jsonlInput.slice(0, 32)}:${jsonlInput.slice(-32)}|${requestJsonl.length}:${requestJsonl.slice(0, 24)}|${errorJsonl.length}:${errorJsonl.slice(0, 24)}:${flattenNested}:${skipInvalidLines}:${aiCleanExtract}`
     : '';
 
   // Synchronous parse for snappy small/medium inputs (and SSR)
   const syncTableResult = useMemo<JsonlTableParseOutput | null>(() => {
     if (isLargePayload) return null;
     return parseJsonlTableSync(jsonlInput, {
+      requestText: requestJsonl,
+      errorText: errorJsonl,
       flattenNested,
       skipInvalidLines,
       aiCleanExtract,
     });
-  }, [jsonlInput, flattenNested, skipInvalidLines, aiCleanExtract, isLargePayload]);
+  }, [
+    jsonlInput,
+    requestJsonl,
+    errorJsonl,
+    flattenNested,
+    skipInvalidLines,
+    aiCleanExtract,
+    isLargePayload,
+  ]);
 
   // Background Web Worker parse for large payloads (>= 150 KB)
   useEffect(() => {
@@ -128,6 +152,8 @@ export function JsonlConverter({
     let cancelled = false;
 
     void parseJsonlTableAsync(jsonlInput, {
+      requestText: requestJsonl,
+      errorText: errorJsonl,
       flattenNested,
       skipInvalidLines,
       aiCleanExtract,
@@ -141,6 +167,8 @@ export function JsonlConverter({
     };
   }, [
     jsonlInput,
+    requestJsonl,
+    errorJsonl,
     flattenNested,
     skipInvalidLines,
     aiCleanExtract,
@@ -163,6 +191,7 @@ export function JsonlConverter({
         isEstimatedTokens: false,
         schemaIssueCount: 0,
       },
+      retryJsonl: '',
       error: null,
       skippedLines: [],
     };
@@ -331,9 +360,70 @@ export function JsonlConverter({
     }
   };
 
-  const renderCell = (val: string | number | boolean | null) => {
+  const handleAuxFileRead = async (file: File, target: 'request' | 'error') => {
+    try {
+      const content = await file.text();
+      if (target === 'request') {
+        setRequestJsonl(content);
+        setRequestFileName(file.name);
+      } else {
+        setErrorJsonl(content);
+        setErrorFileName(file.name);
+      }
+      setAiCleanExtract(true);
+      setSelectedColumns(null);
+      setPage(1);
+      onToast(t.toastFileLoaded(file.name), 'info');
+    } catch {
+      onToast(t.toastFileReadFailed, 'error');
+    }
+  };
+
+  const handleLoadMatchedPairSample = () => {
+    handleLoadJsonlContent(SAMPLE_OPENAI_BATCH_JSONL, 'openai-batch-reconciled');
+    setRequestJsonl(SAMPLE_OPENAI_BATCH_REQUEST_JSONL);
+    setRequestFileName('sample-input.jsonl');
+    setErrorJsonl('');
+    setErrorFileName('');
+    setAiCleanExtract(true);
+    setSelectedColumns(null);
+    setPage(1);
+    onToast(t.batchPairSampleLoaded, 'info');
+  };
+
+  const handleExportRetryJsonl = () => {
+    const count = tableResult.summary.reconciliation?.retryableCount ?? 0;
+    if (!tableResult.retryJsonl || count === 0) return;
+    const filename = `${sanitizeBaseFilename(exportFilename, 'batch')}-retry.jsonl`;
+    downloadTextFile(tableResult.retryJsonl, filename, 'application/x-ndjson;charset=utf-8');
+    onToast(t.batchRetryExported(filename, count), 'info');
+  };
+
+  const renderCell = (col: string, val: string | number | boolean | null) => {
     if (val === null || val === undefined) {
       return <span className="text-slate-400 italic dark:text-slate-600">null</span>;
+    }
+    if (col === 'match_status' && typeof val === 'string') {
+      const style =
+        val === 'ok'
+          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+          : val === 'failed'
+            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+            : val === 'missing_response'
+              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+              : 'bg-violet-500/15 text-violet-700 dark:text-violet-300';
+      return (
+        <span className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${style}`}>
+          {val}
+        </span>
+      );
+    }
+    if (col === 'duplicate_flag' && typeof val === 'string') {
+      return (
+        <span className="inline-flex rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+          {val}
+        </span>
+      );
     }
     if (typeof val === 'boolean') {
       return (
@@ -417,6 +507,10 @@ export function JsonlConverter({
                   type="button"
                   onClick={() => {
                     handleLoadJsonlContent(SAMPLE_OPENAI_BATCH_JSONL, 'openai-batch-results');
+                    setRequestJsonl('');
+                    setRequestFileName('');
+                    setErrorJsonl('');
+                    setErrorFileName('');
                     setAiCleanExtract(true);
                     onToast(t.jsonlSampleLoaded, 'info');
                   }}
@@ -427,8 +521,20 @@ export function JsonlConverter({
                 </button>
                 <button
                   type="button"
+                  onClick={handleLoadMatchedPairSample}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-2.5 py-1 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/15 dark:text-emerald-300"
+                >
+                  <Link2 className="h-3 w-3" />
+                  <span>{t.batchLoadPairSampleBtn}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     handleLoadJsonlContent(SAMPLE_FINETUNE_JSONL, 'finetune-dataset');
+                    setRequestJsonl('');
+                    setRequestFileName('');
+                    setErrorJsonl('');
+                    setErrorFileName('');
                     setAiCleanExtract(true);
                     onToast(t.jsonlSampleLoaded, 'info');
                   }}
@@ -536,6 +642,160 @@ export function JsonlConverter({
                 <span>{skippedSummaryText}</span>
               </div>
             )}
+
+            {/* Optional Batch Request (input.jsonl) & Separate Error (error.jsonl) Reconciliation Bar */}
+            <div className="border-t border-[var(--border-subtle)] bg-slate-50/75 px-3 py-2 dark:bg-[#0e1117]">
+              <input
+                ref={reqFileInputRef}
+                type="file"
+                accept=".jsonl,.ndjson,.json,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleAuxFileRead(file, 'request');
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={errFileInputRef}
+                type="file"
+                accept=".jsonl,.ndjson,.json,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleAuxFileRead(file, 'error');
+                  e.target.value = '';
+                }}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300"
+                  title={t.batchJoinHint}
+                >
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-indigo-500 dark:text-indigo-400" />
+                  <span className="truncate">{t.batchJoinTitle}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {requestJsonl.trim() ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
+                      <span className="max-w-[110px] truncate">
+                        {requestFileName || 'input.jsonl'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRequestJsonl('');
+                          setRequestFileName('');
+                          setSelectedColumns(null);
+                          setPage(1);
+                        }}
+                        aria-label={t.batchClearAux}
+                        className="cursor-pointer rounded hover:bg-emerald-500/20"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => reqFileInputRef.current?.click()}
+                      className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-indigo-400/50 hover:text-indigo-600 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:text-indigo-300"
+                    >
+                      {t.batchUploadInputBtn}
+                    </button>
+                  )}
+
+                  {errorJsonl.trim() ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-700 dark:text-amber-300">
+                      <span className="max-w-[110px] truncate">
+                        {errorFileName || 'error.jsonl'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorJsonl('');
+                          setErrorFileName('');
+                          setSelectedColumns(null);
+                          setPage(1);
+                        }}
+                        aria-label={t.batchClearAux}
+                        className="cursor-pointer rounded hover:bg-amber-500/20"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => errFileInputRef.current?.click()}
+                      className="cursor-pointer rounded-md border border-[var(--border-subtle)] bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700 transition-colors hover:border-amber-400/50 hover:text-amber-600 dark:bg-white/[0.04] dark:text-slate-200 dark:hover:text-amber-300"
+                    >
+                      {t.batchUploadErrorBtn}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAuxPaste((prev) => !prev)}
+                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      showAuxPaste
+                        ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                        : 'border-[var(--border-subtle)] bg-white text-slate-600 hover:text-slate-900 dark:bg-white/[0.04] dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.batchPasteInputBtn}
+                  </button>
+                </div>
+              </div>
+
+              {showAuxPaste && (
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <textarea
+                    value={requestJsonl}
+                    onChange={(e) => {
+                      setRequestJsonl(e.target.value);
+                      if (!e.target.value.trim()) setRequestFileName('');
+                      setSelectedColumns(null);
+                      setPage(1);
+                    }}
+                    rows={3}
+                    placeholder={t.batchInputPlaceholder}
+                    className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-white p-2 font-mono text-[11px] text-slate-800 outline-none focus:border-indigo-500 dark:bg-[#161a23] dark:text-slate-200"
+                  />
+                  <textarea
+                    value={errorJsonl}
+                    onChange={(e) => {
+                      setErrorJsonl(e.target.value);
+                      if (!e.target.value.trim()) setErrorFileName('');
+                      setSelectedColumns(null);
+                      setPage(1);
+                    }}
+                    rows={3}
+                    placeholder={t.batchErrorPlaceholder}
+                    className="w-full resize-none rounded-lg border border-[var(--border-subtle)] bg-white p-2 font-mono text-[11px] text-slate-800 outline-none focus:border-amber-500 dark:bg-[#161a23] dark:text-slate-200"
+                  />
+                </div>
+              )}
+
+              {tableResult.summary.reconciliation?.requestError && (
+                <p className="mt-1.5 font-mono text-[11px] text-rose-600 dark:text-rose-400">
+                  {t.batchRequestErrorPrefix(
+                    tableResult.summary.reconciliation.requestError.line ?? 1,
+                    tableResult.summary.reconciliation.requestError.message
+                  )}
+                </p>
+              )}
+              {tableResult.summary.reconciliation?.errorFileError && (
+                <p className="mt-1.5 font-mono text-[11px] text-rose-600 dark:text-rose-400">
+                  {t.batchErrorFileErrorPrefix(
+                    tableResult.summary.reconciliation.errorFileError.line ?? 1,
+                    tableResult.summary.reconciliation.errorFileError.message
+                  )}
+                </p>
+              )}
+            </div>
           </section>
 
           <section className="flex min-h-[380px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm lg:min-h-0">
@@ -647,8 +907,8 @@ export function JsonlConverter({
               </div>
             </div>
 
-            {/* Live AI Batch / Token Summary Bar */}
-            {(aiFormatLabel || isWorkerParsing) && (
+            {/* Live AI Batch / Token / Reconciliation Summary Bar */}
+            {(aiFormatLabel || tableResult.summary.reconciliation?.active || isWorkerParsing) && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-indigo-500/[0.05] px-3 py-1.5 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2 font-mono">
                   {aiFormatLabel && (
@@ -657,6 +917,50 @@ export function JsonlConverter({
                       {aiFormatLabel}
                     </span>
                   )}
+                  {tableResult.summary.reconciliation?.active &&
+                    tableResult.summary.reconciliation.requestCount > 0 && (
+                      <>
+                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                          {t.batchSummaryMatched(
+                            tableResult.summary.reconciliation.matchedCount,
+                            tableResult.summary.reconciliation.requestCount -
+                              tableResult.summary.reconciliation.duplicateRequestCount
+                          )}
+                        </span>
+                        {tableResult.summary.reconciliation.missingCount > 0 && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                            {t.batchSummaryMissing(
+                              tableResult.summary.reconciliation.missingCount
+                            )}
+                          </span>
+                        )}
+                        {tableResult.summary.reconciliation.duplicateRequestCount +
+                          tableResult.summary.reconciliation.duplicateResponseCount >
+                          0 && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                            {t.batchSummaryDuplicates(
+                              tableResult.summary.reconciliation.duplicateRequestCount +
+                                tableResult.summary.reconciliation.duplicateResponseCount
+                            )}
+                          </span>
+                        )}
+                        {tableResult.summary.reconciliation.orphanResponseCount > 0 && (
+                          <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-semibold text-violet-700 dark:text-violet-300">
+                            {t.batchSummaryOrphans(
+                              tableResult.summary.reconciliation.orphanResponseCount
+                            )}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  {tableResult.summary.reconciliation &&
+                    tableResult.summary.reconciliation.errorFileCount > 0 && (
+                      <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-medium text-rose-700 dark:text-rose-300">
+                        {t.batchSummaryErrorFile(
+                          tableResult.summary.reconciliation.errorFileCount
+                        )}
+                      </span>
+                    )}
                   {tableResult.summary.totalRecords > 0 && (
                     <>
                       <span
@@ -688,12 +992,31 @@ export function JsonlConverter({
                   )}
                 </div>
 
-                {isWorkerParsing && (
-                  <span className="inline-flex items-center gap-1.5 font-mono text-indigo-600 dark:text-indigo-300">
-                    <Cpu className="h-3.5 w-3.5 animate-pulse" />
-                    {t.processingInWorker}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {tableResult.summary.reconciliation &&
+                    tableResult.summary.reconciliation.retryableCount > 0 &&
+                    tableResult.retryJsonl && (
+                      <button
+                        type="button"
+                        onClick={handleExportRetryJsonl}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 font-sans text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-amber-500"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>
+                          {t.batchExportRetryBtn(
+                            tableResult.summary.reconciliation.retryableCount
+                          )}
+                        </span>
+                      </button>
+                    )}
+
+                  {isWorkerParsing && (
+                    <span className="inline-flex items-center gap-1.5 font-mono text-indigo-600 dark:text-indigo-300">
+                      <Cpu className="h-3.5 w-3.5 animate-pulse" />
+                      {t.processingInWorker}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
@@ -746,7 +1069,7 @@ export function JsonlConverter({
                                 className="max-w-[320px] truncate border-r border-[var(--border-subtle)] px-3 py-2 text-slate-700 dark:text-slate-200"
                                 title={val === null || val === undefined ? 'null' : String(val)}
                               >
-                                {renderCell(val)}
+                                {renderCell(col, val)}
                               </td>
                             );
                           })}

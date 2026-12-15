@@ -1,11 +1,31 @@
-import type { TablePreviewData } from '../types/index.ts';
+import type { ParseErrorInfo, TablePreviewData } from '../types/index.ts';
 import { recordsToTablePreview } from './excelJson.ts';
+import { extractJsonError } from './yamlJson.ts';
+import { parseJsonlWithDiagnostics, type SkippedJsonlLine } from './jsonl.ts';
 
 export type AiJsonlFormat =
   | 'openai-batch'
   | 'anthropic-batch'
   | 'finetune-messages'
   | 'generic';
+
+export interface BatchReconciliationSummary {
+  active: boolean;
+  requestCount: number;
+  responseCount: number;
+  errorFileCount: number;
+  matchedCount: number;
+  succeededCount: number;
+  failedCount: number;
+  missingCount: number;
+  orphanResponseCount: number;
+  duplicateRequestCount: number;
+  duplicateResponseCount: number;
+  retryableCount: number;
+  requestError: ParseErrorInfo | null;
+  errorFileError: ParseErrorInfo | null;
+  skippedRequestLines: SkippedJsonlLine[];
+}
 
 export interface AiJsonlSummary {
   detectedFormat: AiJsonlFormat;
@@ -17,7 +37,71 @@ export interface AiJsonlSummary {
   totalTokens: number;
   isEstimatedTokens: boolean;
   schemaIssueCount: number;
+  reconciliation?: BatchReconciliationSummary;
 }
+
+export const SAMPLE_OPENAI_BATCH_REQUEST_JSONL = [
+  JSON.stringify({
+    custom_id: 'ticket-00101',
+    method: 'POST',
+    url: '/v1/chat/completions',
+    body: {
+      model: 'gpt-4o-mini-2024-07-18',
+      messages: [
+        { role: 'system', content: 'Classify support tickets into Category, Priority, and Action.' },
+        { role: 'user', content: 'I was charged twice on invoice #INV-0092. Please refund immediately.' },
+      ],
+    },
+  }),
+  JSON.stringify({
+    custom_id: 'ticket-00102',
+    method: 'POST',
+    url: '/v1/chat/completions',
+    body: {
+      model: 'gpt-4o-mini-2024-07-18',
+      messages: [
+        { role: 'system', content: '将客服工单分类为分类、优先级和建议动作。' },
+        { role: 'user', content: '换了新手机后收不到二次验证码，没法登录后台了。' },
+      ],
+    },
+  }),
+  JSON.stringify({
+    custom_id: 'ticket-00103',
+    method: 'POST',
+    url: '/v1/chat/completions',
+    body: {
+      model: 'gpt-4o-mini-2024-07-18',
+      messages: [
+        { role: 'system', content: 'Classify support tickets into Category, Priority, and Action.' },
+        { role: 'user', content: 'Our webhook endpoint timed out 3 times this morning.' },
+      ],
+    },
+  }),
+  JSON.stringify({
+    custom_id: 'ticket-00104',
+    method: 'POST',
+    url: '/v1/chat/completions',
+    body: {
+      model: 'gpt-4o-2024-11-20',
+      messages: [
+        { role: 'system', content: 'Classify support tickets into Category, Priority, and Summary.' },
+        { role: 'user', content: 'Would love a column picker when exporting JSONL to Excel!' },
+      ],
+    },
+  }),
+  JSON.stringify({
+    custom_id: 'ticket-00105',
+    method: 'POST',
+    url: '/v1/chat/completions',
+    body: {
+      model: 'gpt-4o-mini-2024-07-18',
+      messages: [
+        { role: 'system', content: 'Classify support tickets into Category, Priority, and Action.' },
+        { role: 'user', content: 'Can we get a VAT invoice for our annual team subscription?' },
+      ],
+    },
+  }),
+].join('\n');
 
 export const SAMPLE_OPENAI_BATCH_JSONL = [
   JSON.stringify({
@@ -561,5 +645,517 @@ export function extractAiJsonlDataset(
       isEstimatedTokens: true,
       schemaIssueCount: 0,
     },
+  };
+}
+
+interface ParsedBatchRequest {
+  customId: string;
+  requestModel: string | null;
+  requestSystem: string | null;
+  requestPrompt: string | null;
+  rawLine: string;
+  lineNumber: number;
+}
+
+function extractInputFieldText(input: unknown): string {
+  if (typeof input === 'string') return input;
+  if (Array.isArray(input)) {
+    const parts: string[] = [];
+    for (const item of input) {
+      if (typeof item === 'string') {
+        parts.push(item);
+      } else if (isRecord(item)) {
+        const text = extractMessageContent(item.content ?? item.text);
+        if (text) {
+          const role = typeof item.role === 'string' ? item.role : '';
+          parts.push(role && role !== 'user' ? `[${role}] ${text}` : text);
+        }
+      }
+    }
+    return parts.join('\n---\n');
+  }
+  if (isRecord(input)) {
+    return extractMessageContent(input.content ?? input.text) || JSON.stringify(input);
+  }
+  return '';
+}
+
+function extractBatchRequestMeta(
+  rec: Record<string, unknown>,
+  rawLine: string,
+  lineNumber: number
+): ParsedBatchRequest {
+  const rawId = rec.custom_id ?? rec.id;
+  const customId =
+    rawId !== undefined && rawId !== null && String(rawId).trim() !== ''
+      ? String(rawId)
+      : `(line-${lineNumber})`;
+
+  // OpenAI Batch uses `body`, Anthropic Message Batches uses `params`
+  const payload = isRecord(rec.body)
+    ? rec.body
+    : isRecord(rec.params)
+      ? rec.params
+      : rec;
+
+  const requestModel =
+    typeof payload.model === 'string' ? payload.model : null;
+
+  const systemParts: string[] = [];
+  const promptParts: string[] = [];
+
+  // OpenAI Responses API `instructions` or Anthropic top-level `system`
+  if (typeof payload.instructions === 'string' && payload.instructions.trim()) {
+    systemParts.push(payload.instructions);
+  }
+  if (payload.system !== undefined && payload.system !== null) {
+    const sysText = extractMessageContent(payload.system);
+    if (sysText) systemParts.push(sysText);
+  }
+
+  // OpenAI Chat Completions / Anthropic `messages`
+  if (Array.isArray(payload.messages)) {
+    for (const msg of payload.messages) {
+      if (!isRecord(msg)) continue;
+      const role = typeof msg.role === 'string' ? msg.role : '';
+      const text = extractMessageContent(msg.content);
+      if (!text) continue;
+      if (role === 'system' || role === 'developer') {
+        systemParts.push(text);
+      } else if (role === 'user') {
+        promptParts.push(text);
+      } else {
+        promptParts.push(`[${role || 'msg'}] ${text}`);
+      }
+    }
+  }
+
+  // OpenAI Responses API `input` or legacy `prompt`
+  if (promptParts.length === 0 && payload.input !== undefined) {
+    const inputText = extractInputFieldText(payload.input);
+    if (inputText) promptParts.push(inputText);
+  } else if (promptParts.length === 0 && payload.prompt !== undefined) {
+    const legacyPrompt = extractInputFieldText(payload.prompt);
+    if (legacyPrompt) promptParts.push(legacyPrompt);
+  }
+
+  return {
+    customId,
+    requestModel,
+    requestSystem: systemParts.length > 0 ? systemParts.join('\n---\n') : null,
+    requestPrompt: promptParts.length > 0 ? promptParts.join('\n---\n') : null,
+    rawLine,
+    lineNumber,
+  };
+}
+
+function parseBatchRequestLines(
+  requestText: string,
+  skipInvalidLines: boolean
+): {
+  requests: ParsedBatchRequest[];
+  error: ParseErrorInfo | null;
+  skippedLines: SkippedJsonlLine[];
+} {
+  const trimmed = requestText.trim();
+  if (!trimmed) {
+    return { requests: [], error: null, skippedLines: [] };
+  }
+
+  const rawLines = requestText.replace(/\r\n/g, '\n').split('\n');
+  const requests: ParsedBatchRequest[] = [];
+  const skippedLines: SkippedJsonlLine[] = [];
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const rawLine = rawLines[i];
+    const lineContent = rawLine.trim();
+    if (!lineContent) continue;
+
+    try {
+      const parsed: unknown = JSON.parse(lineContent);
+      const rec = isRecord(parsed) ? parsed : { value: parsed };
+      requests.push(extractBatchRequestMeta(rec, lineContent, i + 1));
+    } catch (err) {
+      const localErr = extractJsonError(lineContent, err);
+      const leadingSpaces = rawLine.length - rawLine.trimStart().length;
+      const lineNum = i + 1;
+      const colNum = (localErr.column ?? 1) + leadingSpaces;
+
+      if (skipInvalidLines) {
+        skippedLines.push({ line: lineNum, message: localErr.message });
+      } else {
+        return {
+          requests: [],
+          error: { message: localErr.message, line: lineNum, column: colNum },
+          skippedLines,
+        };
+      }
+    }
+  }
+
+  return { requests, error: null, skippedLines };
+}
+
+/**
+ * Reconciles optional Batch API request JSONL (`input.jsonl`) and optional
+ * separate Batch error JSONL (`error.jsonl`) with response JSONL (`output.jsonl`)
+ * by `custom_id` (handling out-of-order responses cleanly).
+ *
+ * Detects matched, succeeded, failed, missing, orphan, and duplicate tasks,
+ * and builds an exact `retry.jsonl` containing original request lines for all
+ * failed or missing tasks ready for re-submission.
+ */
+export function reconcileAiBatchDataset(
+  outputItems: unknown[],
+  requestText: string,
+  options?: {
+    errorText?: string;
+    flattenFallback?: boolean;
+    skipInvalidLines?: boolean;
+  }
+): {
+  preview: TablePreviewData;
+  summary: AiJsonlSummary;
+  retryJsonl: string;
+} {
+  const flattenFallback = options?.flattenFallback ?? true;
+  const skipInvalidLines = options?.skipInvalidLines ?? false;
+  const errorText = options?.errorText ?? '';
+
+  const hasReqText = Boolean(requestText.trim());
+  const hasErrText = Boolean(errorText.trim());
+
+  if (!hasReqText && !hasErrText) {
+    const base = extractAiJsonlDataset(outputItems, flattenFallback);
+    return { ...base, retryJsonl: '' };
+  }
+
+  // Parse optional separate error.jsonl file (OpenAI writes failed/expired tasks separately)
+  const parsedErrFile = hasErrText
+    ? parseJsonlWithDiagnostics(errorText, { skipInvalidLines })
+    : { items: [] as unknown[], error: null as ParseErrorInfo | null, totalNonEmptyLines: 0, skippedLines: [] as SkippedJsonlLine[] };
+
+  if (parsedErrFile.error) {
+    const base = extractAiJsonlDataset(outputItems, flattenFallback);
+    return {
+      preview: base.preview,
+      summary: {
+        ...base.summary,
+        reconciliation: {
+          active: true,
+          requestCount: 0,
+          responseCount: outputItems.length,
+          errorFileCount: 0,
+          matchedCount: 0,
+          succeededCount: base.summary.successCount,
+          failedCount: base.summary.errorCount,
+          missingCount: 0,
+          orphanResponseCount: 0,
+          duplicateRequestCount: 0,
+          duplicateResponseCount: 0,
+          retryableCount: 0,
+          requestError: null,
+          errorFileError: parsedErrFile.error,
+          skippedRequestLines: [],
+        },
+      },
+      retryJsonl: '',
+    };
+  }
+
+  const combinedResponseItems = [...outputItems, ...parsedErrFile.items];
+
+  if (!hasReqText) {
+    // User attached error.jsonl alongside output.jsonl without input.jsonl -> merge & extract cleanly
+    const merged = extractAiJsonlDataset(combinedResponseItems, flattenFallback);
+    return {
+      preview: merged.preview,
+      summary: {
+        ...merged.summary,
+        reconciliation: {
+          active: true,
+          requestCount: 0,
+          responseCount: combinedResponseItems.length,
+          errorFileCount: parsedErrFile.items.length,
+          matchedCount: 0,
+          succeededCount: merged.summary.successCount,
+          failedCount: merged.summary.errorCount,
+          missingCount: 0,
+          orphanResponseCount: 0,
+          duplicateRequestCount: 0,
+          duplicateResponseCount: 0,
+          retryableCount: 0,
+          requestError: null,
+          errorFileError: null,
+          skippedRequestLines: [],
+        },
+      },
+      retryJsonl: '',
+    };
+  }
+
+  const parsedReq = parseBatchRequestLines(requestText, skipInvalidLines);
+  if (parsedReq.error) {
+    const base = extractAiJsonlDataset(combinedResponseItems, flattenFallback);
+    return {
+      preview: base.preview,
+      summary: {
+        ...base.summary,
+        reconciliation: {
+          active: true,
+          requestCount: 0,
+          responseCount: combinedResponseItems.length,
+          errorFileCount: parsedErrFile.items.length,
+          matchedCount: 0,
+          succeededCount: 0,
+          failedCount: base.summary.errorCount,
+          missingCount: 0,
+          orphanResponseCount: 0,
+          duplicateRequestCount: 0,
+          duplicateResponseCount: 0,
+          retryableCount: 0,
+          requestError: parsedReq.error,
+          errorFileError: null,
+          skippedRequestLines: parsedReq.skippedLines,
+        },
+      },
+      retryJsonl: '',
+    };
+  }
+
+  const detectedOutputFormat = detectAiJsonlFormat(combinedResponseItems);
+  const isAnthropic =
+    detectedOutputFormat === 'anthropic-batch' ||
+    (detectedOutputFormat === 'generic' &&
+      combinedResponseItems.length === 0 &&
+      parsedReq.requests.some((r) => r.rawLine.includes('"params"')));
+
+  const effectiveFormat: AiJsonlFormat = isAnthropic
+    ? 'anthropic-batch'
+    : 'openai-batch';
+
+  // Index requests by custom_id preserving submission order
+  const reqCountById = new Map<string, number>();
+  const firstReqById = new Map<string, ParsedBatchRequest>();
+  const orderedUniqueReqIds: string[] = [];
+  let duplicateRequestCount = 0;
+
+  for (const req of parsedReq.requests) {
+    const prevCount = reqCountById.get(req.customId) ?? 0;
+    reqCountById.set(req.customId, prevCount + 1);
+    if (prevCount === 0) {
+      firstReqById.set(req.customId, req);
+      orderedUniqueReqIds.push(req.customId);
+    } else {
+      duplicateRequestCount++;
+    }
+  }
+
+  // Parse all response records (output.jsonl + error.jsonl) and group by custom_id
+  interface ExtractedResponse {
+    customId: string;
+    row: Record<string, unknown>;
+    ok: boolean;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  }
+
+  const responsesById = new Map<string, ExtractedResponse[]>();
+  const orderedOrphanResponses: ExtractedResponse[] = [];
+  let duplicateResponseCount = 0;
+  let totalPromptTokens = 0;
+  let totalCompletionTokens = 0;
+  let totalTokens = 0;
+  let totalOkResponses = 0;
+  let totalErrResponses = 0;
+
+  for (let i = 0; i < combinedResponseItems.length; i++) {
+    const item = combinedResponseItems[i];
+    const rec = isRecord(item) ? item : { value: item };
+    const extracted = isAnthropic
+      ? extractAnthropicBatchRow(rec)
+      : extractOpenAiBatchRow(rec);
+
+    const rawId = extracted.row.custom_id;
+    const customId =
+      rawId !== undefined && rawId !== null && String(rawId).trim() !== ''
+        ? String(rawId)
+        : `(response-${i + 1})`;
+
+    totalPromptTokens += extracted.promptTokens;
+    totalCompletionTokens += extracted.completionTokens;
+    totalTokens += extracted.totalTokens;
+    if (extracted.ok) totalOkResponses++;
+    else totalErrResponses++;
+
+    const entry: ExtractedResponse = {
+      customId,
+      row: extracted.row,
+      ok: extracted.ok,
+      promptTokens: extracted.promptTokens,
+      completionTokens: extracted.completionTokens,
+      totalTokens: extracted.totalTokens,
+    };
+
+    const existing = responsesById.get(customId);
+    if (existing) {
+      existing.push(entry);
+      duplicateResponseCount++;
+    } else {
+      responsesById.set(customId, [entry]);
+    }
+
+    if (!firstReqById.has(customId)) {
+      orderedOrphanResponses.push(entry);
+    }
+  }
+
+  const hasAnySystemPrompt = parsedReq.requests.some((r) => Boolean(r.requestSystem));
+  const hasAnyRequestModel = parsedReq.requests.some((r) => Boolean(r.requestModel));
+  const hasAnyDuplicates = duplicateRequestCount > 0 || duplicateResponseCount > 0;
+
+  const joinedRows: Record<string, unknown>[] = [];
+  const retryLines: string[] = [];
+
+  let matchedCount = 0;
+  let succeededCount = 0;
+  let missingCount = 0;
+
+  const buildRow = (
+    customId: string,
+    matchStatus: 'ok' | 'failed' | 'missing_response' | 'orphan_response',
+    dupFlag: string | null,
+    req: ParsedBatchRequest | null,
+    res: ExtractedResponse | null
+  ): Record<string, unknown> => {
+    const row: Record<string, unknown> = {
+      custom_id: customId,
+      match_status: matchStatus,
+    };
+    if (hasAnyDuplicates) {
+      row.duplicate_flag = dupFlag;
+    }
+    if (hasAnyRequestModel) {
+      row.request_model = req?.requestModel ?? null;
+    }
+    if (hasAnySystemPrompt) {
+      row.request_system = req?.requestSystem ?? null;
+    }
+    row.request_prompt = req?.requestPrompt ?? null;
+
+    if (isAnthropic) {
+      row.result_type = res?.row.result_type ?? null;
+      row.model = res?.row.model ?? null;
+      row.assistant_output = res?.row.assistant_output ?? null;
+      row.stop_reason = res?.row.stop_reason ?? null;
+      row.input_tokens = res?.row.input_tokens ?? null;
+      row.output_tokens = res?.row.output_tokens ?? null;
+      row.total_tokens = res?.row.total_tokens ?? null;
+      row.error = res?.row.error ?? null;
+    } else {
+      row.status_code = res?.row.status_code ?? null;
+      row.model = res?.row.model ?? null;
+      row.assistant_output = res?.row.assistant_output ?? null;
+      row.finish_reason = res?.row.finish_reason ?? null;
+      row.prompt_tokens = res?.row.prompt_tokens ?? null;
+      row.completion_tokens = res?.row.completion_tokens ?? null;
+      row.total_tokens = res?.row.total_tokens ?? null;
+      row.error = res?.row.error ?? null;
+    }
+
+    return row;
+  };
+
+  for (const customId of orderedUniqueReqIds) {
+    const req = firstReqById.get(customId)!;
+    const isDupReq = (reqCountById.get(customId) ?? 0) > 1;
+    const resList = responsesById.get(customId);
+
+    if (!resList || resList.length === 0) {
+      missingCount++;
+      retryLines.push(req.rawLine);
+      joinedRows.push(
+        buildRow(
+          customId,
+          'missing_response',
+          isDupReq ? 'dup_request' : null,
+          req,
+          null
+        )
+      );
+      continue;
+    }
+
+    matchedCount++;
+    const isDupRes = resList.length > 1;
+    const dupFlag =
+      isDupReq && isDupRes
+        ? 'dup_both'
+        : isDupReq
+          ? 'dup_request'
+          : isDupRes
+            ? 'dup_response'
+            : null;
+
+    const anySucceeded = resList.some((r) => r.ok);
+    if (anySucceeded) {
+      succeededCount++;
+    } else {
+      retryLines.push(req.rawLine);
+    }
+
+    for (const res of resList) {
+      joinedRows.push(
+        buildRow(customId, res.ok ? 'ok' : 'failed', dupFlag, req, res)
+      );
+    }
+  }
+
+  // Append any responses whose custom_id was not present in input.jsonl
+  for (const orphan of orderedOrphanResponses) {
+    const isDupRes = (responsesById.get(orphan.customId)?.length ?? 0) > 1;
+    joinedRows.push(
+      buildRow(
+        orphan.customId,
+        'orphan_response',
+        isDupRes ? 'dup_response' : null,
+        null,
+        orphan
+      )
+    );
+  }
+
+  return {
+    preview: recordsToTablePreview(joinedRows, false),
+    summary: {
+      detectedFormat: effectiveFormat,
+      totalRecords: joinedRows.length,
+      successCount: totalOkResponses,
+      errorCount: totalErrResponses + missingCount,
+      totalPromptTokens,
+      totalCompletionTokens,
+      totalTokens,
+      isEstimatedTokens: false,
+      schemaIssueCount: 0,
+      reconciliation: {
+        active: true,
+        requestCount: parsedReq.requests.length,
+        responseCount: combinedResponseItems.length,
+        errorFileCount: parsedErrFile.items.length,
+        matchedCount,
+        succeededCount,
+        failedCount: totalErrResponses,
+        missingCount,
+        orphanResponseCount: orderedOrphanResponses.length,
+        duplicateRequestCount,
+        duplicateResponseCount,
+        retryableCount: retryLines.length,
+        requestError: null,
+        errorFileError: null,
+        skippedRequestLines: parsedReq.skippedLines,
+      },
+    },
+    retryJsonl: retryLines.join('\n'),
   };
 }

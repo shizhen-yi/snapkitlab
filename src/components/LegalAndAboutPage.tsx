@@ -78,7 +78,19 @@ export function LegalAndAboutPage({
                       <strong>高保真往返</strong>：自动保护 YAML 中的前导零与布尔关键词字符串；CSV 导出默认写入 UTF-8 BOM（<code>EF BB BF</code>），解决 Excel 打开中文乱码。
                     </li>
                     <li>
-                      <strong>AI 与日志流原生支持</strong>：内置 JSONL / NDJSON 专用工作台，支持逐行精准报错与「跳过损坏行」容错恢复模式。
+                      <strong>AI 与批处理工作流原生支持</strong>：内置 JSONL / NDJSON 与 OpenAI / Anthropic Batch API 专用工作台，支持自动解包模型回复与 Token 统计、按 <code>custom_id</code> 关联原始 <code>input.jsonl</code> 与 <code>error.jsonl</code>、检测缺失/重复/失败任务，并一键导出重试 <code>retry.jsonl</code>。
+                    </li>
+                    <li>
+                      <strong>MIT 协议完全开源</strong>：完整前端源码公开在{' '}
+                      <a
+                        href="https://github.com/snapkitlab/snapkitlab"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-indigo-600 underline hover:text-indigo-500 dark:text-indigo-400"
+                      >
+                        github.com/snapkitlab/snapkitlab
+                      </a>
+                      ，随时可供审计或自行离线部署。
                     </li>
                   </ul>
                 </section>
@@ -138,9 +150,25 @@ export function LegalAndAboutPage({
                       BOM headers for international <code>.csv</code> exports.
                     </li>
                     <li>
-                      <strong>Modern AI &amp; Log Workflows</strong>: Dedicated JSONL / NDJSON
-                      tooling with nested flattening, line-accurate error highlights, and optional
-                      fault-tolerant skipping of broken log lines.
+                      <strong>Modern AI &amp; Batch API Workflows</strong>: Dedicated JSONL / NDJSON
+                      and OpenAI / Anthropic Batch workbench with clean output unwrapping, token
+                      totals, optional <code>custom_id</code> reconciliation across{' '}
+                      <code>input.jsonl</code>, <code>output.jsonl</code>, and{' '}
+                      <code>error.jsonl</code>, plus 1-click <code>retry.jsonl</code> export for
+                      failed or missing tasks.
+                    </li>
+                    <li>
+                      <strong>MIT Open Source</strong>: Full source code is publicly auditable and
+                      self-hostable at{' '}
+                      <a
+                        href="https://github.com/snapkitlab/snapkitlab"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-indigo-600 underline hover:text-indigo-500 dark:text-indigo-400"
+                      >
+                        github.com/snapkitlab/snapkitlab
+                      </a>
+                      .
                     </li>
                   </ul>
                 </section>
@@ -185,11 +213,22 @@ export function LegalAndAboutPage({
               <>
                 <section className="space-y-1.5">
                   <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                    1. 100% 本地浏览器处理，零服务端上传
+                    1. 本地浏览器处理与 MIT 开源可验证说明
                   </h2>
                   <p>
-                    SnapKitLab 采用纯静态本地优先架构。您输入、粘贴或上传的所有 JSON、YAML、JSONL /
-                    NDJSON、Excel（.xlsx / .xls）及 CSV 数据，均仅在您当前浏览器的本地内存中完成解析与转换。我们不会将您的任何数据发送、上传、记录、存储或审查于任何远程服务器。
+                    所有文件内容及转换数据（JSON、YAML、JSONL / NDJSON、Excel 与 CSV）均在您当前浏览器的本地内存中完成解析与转换。<strong>转换功能本身不向我们的服务器发送或存储您的任何业务数据。</strong>
+                  </p>
+                  <p>
+                    SnapKitLab 采用 MIT 协议完全开源，您可以随时在{' '}
+                    <a
+                      href="https://github.com/snapkitlab/snapkitlab"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono text-indigo-500 underline hover:text-indigo-400"
+                    >
+                      github.com/snapkitlab/snapkitlab
+                    </a>{' '}
+                    查阅完整源代码，或在转换操作期间打开浏览器开发者工具（<code>F12 → Network</code>）核实转换过程未上传您的业务文件。对于高度机密的生产数据，您也可以下载源码在完全离线环境中自行构建运行。
                   </p>
                 </section>
 
@@ -247,7 +286,9 @@ export function LegalAndAboutPage({
                     4. 匿名访问统计与托管基础设施
                   </h2>
                   <p>
-                    本站静态资源托管于 Cloudflare Pages，可能使用不依赖跨站跟踪 Cookie 的基础聚合统计（如页面浏览量与地区分布）来改进工具性能与稳定性。
+                    本站静态资源托管于 Cloudflare，并使用不依赖跨站跟踪 Cookie 的{' '}
+                    <strong>Cloudflare Web Analytics</strong>{' '}
+                    收集基础页面访问量、地区分布与性能指标（浏览器会在页面加载、路由切换或离开页面时发送轻量的统计信标请求）。这些统计数据<strong>绝不包含您输入、粘贴或转换的任何文件内容</strong>。
                   </p>
                 </section>
 
@@ -271,14 +312,31 @@ export function LegalAndAboutPage({
               <>
                 <section className="space-y-1.5">
                   <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                    1. 100% Client-Side Data Processing
+                    1. Local Browser Processing &amp; Open-Source Verification
                   </h2>
                   <p>
-                    SnapKitLab is built with a strict local-first static architecture. All JSON,
-                    YAML, JSONL / NDJSON, Excel (.xlsx / .xls), and CSV data you type, paste, or
-                    upload is parsed and converted exclusively inside your local web browser memory.
-                    We never transmit, upload, log, store, or inspect your payloads or files on any
-                    server.
+                    All file contents and conversion payloads (JSON, YAML, JSONL / NDJSON, Excel,
+                    and CSV) are parsed and converted strictly inside your local web browser memory.{' '}
+                    <strong>
+                      The conversion features themselves never transmit, upload, log, or store your
+                      business data on our servers.
+                    </strong>
+                  </p>
+                  <p>
+                    SnapKitLab is open source under the MIT License. You can audit the full source
+                    code at{' '}
+                    <a
+                      href="https://github.com/snapkitlab/snapkitlab"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono text-indigo-500 underline hover:text-indigo-400"
+                    >
+                      github.com/snapkitlab/snapkitlab
+                    </a>
+                    , or inspect browser DevTools (<code>F12 → Network</code>) during conversion to
+                    verify that your file data is not uploaded. For highly sensitive production
+                    data, you can also clone the repository and run it in a fully offline
+                    environment.
                   </p>
                 </section>
 
@@ -341,9 +399,12 @@ export function LegalAndAboutPage({
                     4. Hosting &amp; Aggregated Analytics
                   </h2>
                   <p>
-                    SnapKitLab is served via Cloudflare Pages static hosting and may use
-                    privacy-friendly, cookie-free aggregated traffic metrics to understand page load
-                    performance and popular tools.
+                    SnapKitLab is served via Cloudflare static hosting and uses privacy-friendly,
+                    cookie-free <strong>Cloudflare Web Analytics</strong> to collect aggregate page
+                    views and Core Web Vitals performance metrics (which sends a lightweight beacon
+                    on page load, route transitions, and unload). These analytics{' '}
+                    <strong>never include any file contents or conversion payloads you enter</strong>
+                    .
                   </p>
                 </section>
 

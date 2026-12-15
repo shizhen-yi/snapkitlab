@@ -33,14 +33,15 @@
 
 | 工具模块 | 在线直达 | 核心能力 |
 | :--- | :--- | :--- |
-| **OpenAI / Anthropic Batch JSONL** | [`/zh/openai-batch-jsonl-to-excel`](https://snapkitlab.com/zh/openai-batch-jsonl-to-excel) | 自动解包模型回复正文 `choices[0].message.content`、HTTP 状态码与 Token 消耗统计，并校验大模型微调数据集 `messages` 结构 |
+| **OpenAI / Anthropic Batch JSONL** | [`/zh/openai-batch-jsonl-to-excel`](https://snapkitlab.com/zh/openai-batch-jsonl-to-excel) | 自动解包模型回复与 Token 消耗，**支持按 `custom_id` 关联 `input.jsonl` + `output.jsonl` + 独立 `error.jsonl`**，标记缺失/重复/失败任务并**一键导出重试 `retry.jsonl`** |
 | **JSONL / NDJSON 工作台** | [`/zh/jsonl-to-excel`](https://snapkitlab.com/zh/jsonl-to-excel) | JSONL ⇄ Excel / CSV / JSON 互转，支持「跳过错误行」、导出列筛选与 `>1 MB` 大文件防卡顿模式 |
 | **JSON ⇄ Excel / CSV / TSV** | [`/zh/json-to-excel`](https://snapkitlab.com/zh/json-to-excel) · [`/zh/excel-to-json`](https://snapkitlab.com/zh/excel-to-json) | 嵌套对象自动点号展平与还原、**直接 `Ctrl+V` 粘贴 Excel/WPS 表格区域转 JSON**、接口包裹数组一键拆表、**多数组一键导出多 Sheet `.xlsx`** |
 | **JSON ⇄ YAML 双向互转** | [`/zh/json-to-yaml`](https://snapkitlab.com/zh/json-to-yaml) · [`/zh/yaml-to-json`](https://snapkitlab.com/zh/yaml-to-json) | 实时双向同步、CodeMirror 6 内置 `Ctrl+F` 搜索、行列级语法报错标红、拖拽导入文件、宽松 JSON **一键修复（Auto-Fix）** |
 
 ## 工程级细节与避坑特性
 
-- **100% 纯前端本地处理**：无任何后端服务与文件上传，打开浏览器 F12 Network 面板即可验证零上传。
+- **100% 本地文件处理与可验证隐私**：所有业务文件内容均在浏览器内存中转换，转换功能绝不向服务器上传业务数据（在线站点仅使用无 Cookie 的 Cloudflare Web Analytics 收集基础访问与性能指标，不含文件内容）。随时可审计源码或离线自部署。
+- **OpenAI / Anthropic Batch 三文件 `custom_id` 关联与重跑**：支持将乱序返回的 `output.jsonl` 与独立 `error.jsonl` 按 `custom_id` 关联回原始 `input.jsonl`（兼容 Chat Completions、Responses API 与 Anthropic Batch），自动识别缺失/重复/未匹配/失败行，并一键导出可直接重跑的 `retry.jsonl`。
 - **Web Worker 后台线程**：大体积 JSON / JSONL 解析与 `.xlsx` / `.csv` 二进制生成自动切入后台线程，不阻塞主线程渲染。
 - **宽松 JSON 一键修复**：字符级安全修复注释（`//`、`/* */`）、尾逗号、单引号、未加引号键名、UTF-8 BOM（`\uFEFF`）与 Python `True`/`False`/`None`。
 - **19 位雪花长整数 ID 保护**：自动扫描超过 15 位的超长数字 ID，一键转为字符串防止 JS 双精度浮点截断。
@@ -50,7 +51,7 @@
   - **Excel 日期零时区偏移**：修复 SheetJS `.toISOString()` 导致 UTC+8 下日期少一天的问题；
   - **WPS `.xlsx` 专项兼容**：自动跳过首行合并标题栏、回填纵向/横向合并单元格、清除空幽灵行与 `__EMPTY` 幽灵列；
   - **Excel 单格 32,767 字符上限保护**：`.xlsx` 超长文本安全截断防文件损坏，`.csv` 保持 100% 完整不截断。
-- **高强度测试覆盖**：包含 33 组自动化测试与 **10,200+ 组随机 Fuzzing 压测**（覆盖 `__proto__`/`toString` 原型链污染键、循环 YAML 锚点、200 层深嵌套）。
+- **高强度测试覆盖**：包含 38 组自动化测试与 **10,200+ 组随机 Fuzzing 压测**（覆盖 `__proto__`/`toString` 原型链污染键、循环 YAML 锚点、200 层深嵌套）。
 
 ## 本地开发与私有部署
 
