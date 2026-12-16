@@ -5,6 +5,7 @@ import {
   ChevronDown,
   FileCode2,
   FileSpreadsheet,
+  GitCompareArrows,
   Grid2x2,
   ListTree,
   ShieldCheck,
@@ -142,22 +143,26 @@ export function SeoContentSection({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {TOOL_PAGES.map((tool) => {
             const toolCopy = tool.copy[language];
             const isCurrent = tool.id === pageId;
             const Icon =
-              tool.category === 'yaml'
-                ? FileCode2
-                : tool.category === 'excel'
-                  ? FileSpreadsheet
-                  : ListTree;
+              tool.id === 'excel-csv-diff'
+                ? GitCompareArrows
+                : tool.category === 'yaml'
+                  ? FileCode2
+                  : tool.category === 'excel'
+                    ? FileSpreadsheet
+                    : ListTree;
             const iconColor =
-              tool.category === 'yaml'
-                ? 'text-indigo-500 dark:text-indigo-400'
-                : tool.category === 'excel'
-                  ? 'text-emerald-500 dark:text-emerald-400'
-                  : 'text-amber-500 dark:text-amber-400';
+              tool.id === 'excel-csv-diff'
+                ? 'text-teal-500 dark:text-teal-400'
+                : tool.category === 'yaml'
+                  ? 'text-indigo-500 dark:text-indigo-400'
+                  : tool.category === 'excel'
+                    ? 'text-emerald-500 dark:text-emerald-400'
+                    : 'text-amber-500 dark:text-amber-400';
 
             return (
               <a
@@ -336,7 +341,7 @@ export function SeoContentSection({
           </a>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {GUIDES.map((guide) => {
             const gCopy = guide.copy[language];
             return (

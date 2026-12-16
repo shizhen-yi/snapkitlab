@@ -73,9 +73,11 @@ const EMPTY_SUMMARY: AiJsonlSummary = {
   totalRecords: 0,
   successCount: 0,
   errorCount: 0,
+  silentDropCount: 0,
   totalPromptTokens: 0,
   totalCompletionTokens: 0,
   totalTokens: 0,
+  estimatedCostUsd: 0,
   isEstimatedTokens: false,
   schemaIssueCount: 0,
 };

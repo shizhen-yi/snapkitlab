@@ -4,6 +4,7 @@ import {
   ChevronRight,
   FileCode2,
   FileSpreadsheet,
+  GitCompareArrows,
   Languages,
   ListTree,
   Moon,
@@ -11,6 +12,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ExcelDiffTool } from './components/ExcelDiffTool';
 import { Footer } from './components/Footer';
 import { GuidesPage } from './components/GuidesPage';
 import { JsonExcelConverter } from './components/JsonExcelConverter';
@@ -51,6 +53,8 @@ function getInitialTheme(): ThemeMode {
 
 function getTabForPage(pageId: PageId): MainTab {
   switch (pageId) {
+    case 'excel-csv-diff':
+      return 'excel-diff';
     case 'json-to-excel':
     case 'excel-to-json':
     case 'json-to-csv':
@@ -81,7 +85,9 @@ function getJsonlModeForPage(pageId: PageId): JsonlMode {
 function getSiblingToolPages(pageId: PageId): PageId[] {
   const cat = PAGE_MAP[pageId].category;
   if (cat === 'yaml') return ['json-to-yaml', 'yaml-to-json'];
-  if (cat === 'excel') return ['json-to-excel', 'excel-to-json', 'json-to-csv', 'csv-to-json'];
+  if (cat === 'excel') {
+    return ['excel-csv-diff', 'json-to-excel', 'excel-to-json', 'json-to-csv', 'csv-to-json'];
+  }
   if (cat === 'jsonl') {
     return [
       'openai-batch-jsonl-to-excel',
@@ -93,10 +99,10 @@ function getSiblingToolPages(pageId: PageId): PageId[] {
   }
   return [
     'openai-batch-jsonl-to-excel',
+    'excel-csv-diff',
     'json-to-yaml',
     'json-to-excel',
     'json-to-csv',
-    'jsonl-to-excel',
   ];
 }
 
@@ -308,6 +314,22 @@ export default function App({ initialPathname }: AppProps) {
               </a>
 
               <a
+                href={buildPath('excel-csv-diff', language)}
+                onClick={(e) => handleNavClick(e, 'excel-csv-diff')}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                  isToolView && activeTab === 'excel-diff'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-[#1a1f2b] dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <GitCompareArrows className="h-3.5 w-3.5 text-teal-500 dark:text-teal-400" />
+                <span>{t.tabExcelDiff}</span>
+                <span className="rounded bg-teal-500/15 px-1 py-0.2 font-mono text-[9px] font-bold text-teal-700 dark:text-teal-300">
+                  NEW
+                </span>
+              </a>
+
+              <a
                 href={buildPath('guides', language)}
                 onClick={(e) => handleNavClick(e, 'guides')}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
@@ -475,7 +497,16 @@ export default function App({ initialPathname }: AppProps) {
           </section>
 
           {/* Main Converter Workspace */}
-          <main className="mx-auto flex w-full max-w-[1680px] flex-col p-3 sm:p-4 lg:h-[calc(100vh-165px)] lg:min-h-[480px] lg:max-h-[760px]">
+          <main
+            className={
+              activeTab === 'excel-diff'
+                ? 'mx-auto flex w-full max-w-[1680px] flex-col p-3 sm:p-4'
+                : 'mx-auto flex w-full max-w-[1680px] flex-col p-3 sm:p-4 lg:h-[calc(100vh-165px)] lg:min-h-[480px] lg:max-h-[760px]'
+            }
+          >
+            {activeTab === 'excel-diff' && (
+              <ExcelDiffTool t={t} onToast={showToast} />
+            )}
             {activeTab === 'json-yaml' && (
               <JsonYamlConverter
                 key={pageId === 'yaml-to-json' ? 'yaml-to-json' : 'json-to-yaml'}

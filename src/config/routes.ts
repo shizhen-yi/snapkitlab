@@ -73,9 +73,14 @@ export const PAGES: PageDefinition[] = [
               'Expands nested objects into dot-notation columns (user.address.city) for Excel/CSV and restores them back to structured JSON.',
           },
           {
-            label: 'AI Batch JSONL & custom_id Reconciliation',
+            label: 'AI Batch JSONL, Cost Audit & custom_id Reconciliation',
             detail:
-              'Unwrap OpenAI / Anthropic Batch API .jsonl outputs, join input.jsonl + output.jsonl + error.jsonl by custom_id, flag missing/duplicate/failed rows, and export retry.jsonl.',
+              'Unwrap OpenAI, Anthropic, and Gemini Batch API .jsonl outputs, flag status_code: 0 silent drops, estimate 50%-off Batch spend, join input/output/error files by custom_id, and export retry.jsonl.',
+          },
+          {
+            label: 'Excel / CSV Dirty-Data Diff & Offline PWA',
+            detail:
+              'Compare two spreadsheets by single or composite key with CHAR(160) NBSP cleanup, leading-zero matching ("00482" = 482), duplicate alerts, 4-sheet audit .xlsx export, and offline-ready PWA support.',
           },
         ],
         faqs: [
@@ -87,7 +92,7 @@ export const PAGES: PageDefinition[] = [
           {
             question: 'Which data formats does SnapKitLab support?',
             answer:
-              'SnapKitLab supports bidirectional JSON ⇄ YAML, JSON ⇄ Excel (.xlsx / .xls), JSON ⇄ CSV (with UTF-8 BOM), and JSONL / NDJSON ⇄ Excel, CSV, and JSON.',
+              'SnapKitLab supports bidirectional JSON ⇄ YAML, JSON ⇄ Excel (.xlsx / .xls), JSON ⇄ CSV (with UTF-8 BOM), JSONL / NDJSON (OpenAI, Anthropic, and Gemini Batch APIs), and key-based Excel / CSV dirty-data diff & reconciliation.',
           },
           {
             question: 'How does SnapKitLab handle invalid syntax or large tables?',
@@ -125,21 +130,26 @@ export const PAGES: PageDefinition[] = [
               '将深层 JSON 自动展开为 user.address.city 点号列头导出 Excel/CSV，并支持反向还原回嵌套 JSON 结构。',
           },
           {
-            label: 'AI Batch JSONL 与 custom_id 关联重跑',
+            label: 'AI Batch JSONL、五折费用核对与 custom_id 关联重跑',
             detail:
-              '自动解包 OpenAI / Anthropic Batch API 结果，支持按 custom_id 关联 input.jsonl、output.jsonl 与 error.jsonl，识别缺失/重复/失败任务并一键导出 retry.jsonl。',
+              '自动解包 OpenAI / Anthropic / Gemini Batch API 结果，精准识别 status_code: 0 静默丢弃、估算 Batch 五折费用，按 custom_id 关联三文件并一键导出 retry.jsonl。',
+          },
+          {
+            label: 'Excel / CSV 脏数据对账与离线 PWA',
+            detail:
+              '支持单列/复合主键表格比对，自动清洗 CHAR(160) 隐形空格与前导零差异（"00482" = 482），捕获重复主键并导出 4-Sheet 审计报告 .xlsx；支持加载后断网离线运行。',
           },
         ],
         faqs: [
           {
             question: '我的 JSON、YAML、JSONL 或 Excel 数据会上传到服务器吗？',
             answer:
-              '不会。所有文件内容与转换计算均在您本地浏览器内存中完成，且项目已基于 MIT 协议在 GitHub 完整开源可查；站点仅使用无 Cookie 的 Cloudflare Web Analytics 统计基础访问量，绝不采集您的文件内容。',
+              '不会。所有文件内容与转换计算均在您本地浏览器内存中完成，支持加载后断网离线运行（PWA），且项目已基于 MIT 协议在 GitHub 完整开源可查；站点仅使用无 Cookie 的 Cloudflare Web Analytics 统计基础访问量，绝不采集您的文件内容。',
           },
           {
-            question: '目前支持哪些数据格式互转？',
+            question: '目前支持哪些数据格式与功能？',
             answer:
-              '支持 JSON ⇄ YAML、JSON ⇄ Excel (.xlsx / .xls)、JSON ⇄ CSV（自带 UTF-8 BOM 解决中文乱码）以及 JSONL / NDJSON ⇄ Excel / CSV / JSON。',
+              '支持 JSON ⇄ YAML、JSON ⇄ Excel (.xlsx / .xls)、JSON ⇄ CSV（自带 UTF-8 BOM 防乱码）、JSONL / NDJSON（含 OpenAI / Anthropic / Gemini Batch 专精工具）以及 Excel / CSV 脏数据主键对账查错。',
           },
           {
             question: '遇到语法错误或大数据表格会卡死吗？',
@@ -1163,23 +1173,23 @@ export const PAGES: PageDefinition[] = [
     priority: '0.95',
     copy: {
       en: {
-        title: 'OpenAI & Anthropic Batch API JSONL to Excel Converter & custom_id Matcher | SnapKitLab',
+        title: 'OpenAI, Anthropic & Gemini Batch API JSONL to Excel & custom_id Matcher | SnapKitLab',
         description:
-          'Convert OpenAI & Anthropic Batch API .jsonl outputs to clean Excel/CSV locally. Match input.jsonl + output.jsonl + error.jsonl by custom_id, detect missing/duplicate/failed tasks, and export retry.jsonl.',
+          'Convert OpenAI, Anthropic & Gemini Batch API .jsonl outputs to clean Excel/CSV locally. Diagnose status_code: 0 silent drops, estimate 50%-off Batch cost, match input/output/error files by custom_id, and export retry.jsonl.',
         keywords:
-          'OpenAI Batch API JSONL to Excel, OpenAI batch output to CSV, match OpenAI batch custom_id, OpenAI batch retry jsonl, Anthropic batch JSONL converter, LLM fine-tuning JSONL validator',
-        h1: 'OpenAI & Anthropic Batch API JSONL to Excel Converter',
+          'OpenAI Batch API JSONL to Excel, OpenAI batch status_code 0, match OpenAI batch custom_id, OpenAI batch retry jsonl, Anthropic batch JSONL converter, Gemini batch JSONL to Excel',
+        h1: 'OpenAI, Anthropic & Gemini Batch API JSONL to Excel Converter',
         heroSubtitle:
-          'Unwrap model replies & token totals, optionally join input.jsonl + output.jsonl + error.jsonl by custom_id to spot missing/duplicate/failed rows, and export retry.jsonl—100% locally.',
-        navLabel: 'OpenAI Batch → Excel',
-        cardSummary: 'Unwrap Batch .jsonl replies & tokens, join input/error files by custom_id, and export retry.jsonl.',
+          'Unwrap replies, tokens & 50%-off Batch cost estimates, flag status_code: 0 silent drops, join input.jsonl + output.jsonl + error.jsonl by custom_id, and export retry.jsonl—100% locally.',
+        navLabel: 'AI Batch → Excel',
+        cardSummary: 'Unwrap OpenAI/Anthropic/Gemini Batch .jsonl, flag status 0 drops, estimate cost & export retry.jsonl.',
         badge: 'AI',
-        useCaseTitle: 'Purpose-Built for OpenAI Batch API, Anthropic Batches & Fine-Tuning',
+        useCaseTitle: 'Purpose-Built for OpenAI, Anthropic & Gemini Batch APIs',
         highlights: [
           {
-            label: 'One-Click Clean Output & Token Totals',
+            label: 'Clean Replies, status_code: 0 Diagnosis & Cost Audit',
             detail:
-              'Automatically extracts custom_id, status_code, model, assistant_output, finish_reason, prompt/completion/total tokens, and error messages for Chat Completions, Responses API, and Anthropic Batches.',
+              'Automatically extracts custom_id, status_code, model, assistant_output, token totals, and 50%-off Batch cost estimates for OpenAI (Chat & Responses), Anthropic, and Gemini Batch APIs—explicitly flagging status_code: 0 silent worker drops.',
           },
           {
             label: 'custom_id 3-File Reconciliation & Retry .jsonl',
@@ -1204,9 +1214,9 @@ export const PAGES: PageDefinition[] = [
               'Click "+ input.jsonl" below the editor (and "+ error.jsonl" if OpenAI generated a separate error file). SnapKitLab joins all records by custom_id in your original submission order, flags matched, failed, missing, orphan, and duplicate IDs, and lets you export an exact retry.jsonl for every failed or missing request.',
           },
           {
-            question: 'Does it also work with Anthropic Message Batches and fine-tuning datasets?',
+            question: 'Does it also work with Anthropic Message Batches, Gemini Batch API, and fine-tuning datasets?',
             answer:
-              'Yes. SnapKitLab auto-detects OpenAI Chat Completions Batch, OpenAI Responses API Batch, Anthropic Message Batches (params/result), and OpenAI-style fine-tuning messages .jsonl files.',
+              'Yes. SnapKitLab auto-detects OpenAI Chat Completions Batch, OpenAI Responses API Batch (including status_code: 0 silent drops), Anthropic Message Batches (params/result), Google Gemini Batch API (key/request/response.candidates), and standard fine-tuning messages .jsonl files.',
           },
           {
             question: 'Can I filter columns before exporting to Excel or CSV?',
@@ -1216,23 +1226,23 @@ export const PAGES: PageDefinition[] = [
         ],
       },
       zh: {
-        title: 'OpenAI / Anthropic Batch API JSONL 转 Excel 与 custom_id 关联重试工具 | SnapKitLab',
+        title: 'OpenAI / Anthropic / Gemini Batch JSONL 转 Excel 与 custom_id 关联重试工具 | SnapKitLab',
         description:
-          '专为 OpenAI Batch API、Anthropic 批处理与大模型微调 .jsonl 打造：自动解包回复与 Token 消耗，支持按 custom_id 关联 input.jsonl、output.jsonl 与 error.jsonl，识别缺失/重复/失败任务并一键导出 retry.jsonl。',
+          '专为 OpenAI、Anthropic 与 Gemini Batch API 打造：自动解包回复、Token 与五折费用估算，精准识别 status_code: 0 静默丢弃，按 custom_id 关联三文件并一键导出 retry.jsonl。',
         keywords:
-          'OpenAI Batch JSONL转Excel, OpenAI Batch custom_id关联, OpenAI Batch失败重试jsonl, Anthropic批处理JSONL转表格, 大模型微调JSONL校验, 纯本地AI数据工具',
-        h1: 'OpenAI / Anthropic Batch API JSONL 转 Excel 专精工具',
+          'OpenAI Batch JSONL转Excel, OpenAI Batch status_code 0, OpenAI Batch custom_id关联, Batch失败重试jsonl, Anthropic批处理, Gemini Batch JSONL转Excel',
+        h1: 'OpenAI / Anthropic / Gemini Batch API JSONL 转 Excel 专精工具',
         heroSubtitle:
-          '自动解包模型回复正文与 Token 统计，支持按 custom_id 关联原始 input.jsonl 与 error.jsonl 排查乱序/缺失/重复/失败任务并一键导出 retry.jsonl，全程本地运行。',
-        navLabel: 'OpenAI Batch 转表格',
-        cardSummary: '自动提取回复与 Token，按 custom_id 关联原始请求/报错并导出重试 retry.jsonl。',
+          '自动解包回复、Token 与 Batch 五折费用估算，精准识别 status_code: 0 静默丢弃，支持三文件 custom_id 关联并一键导出 retry.jsonl，全程本地运行。',
+        navLabel: 'AI Batch 转表格',
+        cardSummary: '自动提取 OpenAI/Anthropic/Gemini 回复、费用与 status 0 丢弃，按 custom_id 关联导出 retry.jsonl。',
         badge: 'AI',
-        useCaseTitle: '为什么专为 AI Batch API 与微调数据集打造',
+        useCaseTitle: '为什么专为 OpenAI / Anthropic / Gemini Batch API 打造',
         highlights: [
           {
-            label: '一键解包模型回复正文与精确 Token 汇总',
+            label: '一键解包正文、识别 status_code: 0 与五折费用估算',
             detail:
-              '自动适配 OpenAI Chat Completions、Responses API 与 Anthropic Message Batches，提取 custom_id、模型回复正文、Token 消耗与报错，拒绝 30 列杂乱元数据。',
+              '自动适配 OpenAI Chat/Responses、Anthropic 与 Gemini Batch API，提取正文与 Token，直接标出 status_code: 0 静默丢弃行并实时估算 Batch 五折参考费用。',
           },
           {
             label: '按 custom_id 关联三文件 + 一键导出重试 retry.jsonl',
@@ -1257,14 +1267,129 @@ export const PAGES: PageDefinition[] = [
               '在左侧编辑器下方点击「+ input.jsonl」导入原始请求文件（有单独错误文件再点「+ error.jsonl」），工具会按 custom_id 自动关联并按原始提交顺序排列，标出缺失、重复与失败行，并支持一键导出可直接重新提交的 retry.jsonl。',
           },
           {
-            question: '支持 Anthropic Message Batches 和大模型微调格式吗？',
+            question: '支持 Anthropic Message Batches、Gemini Batch API 和大模型微调格式吗？',
             answer:
-              '支持。工具会自动识别 OpenAI Chat Completions Batch、Responses API Batch、Anthropic Batch（含 params / result 结构）以及标准 messages 微调数据集。',
+              '支持。工具会自动识别 OpenAI Chat Completions Batch、Responses API Batch（含 status_code: 0 静默丢弃检测）、Anthropic Batch、Google Gemini Batch（key/request/candidates）以及标准 messages 微调数据集。',
           },
           {
             question: '上传几十 MB 的批处理文件或私有 Prompt 安全吗？',
             answer:
               '安全且流畅。转换解析与导出全程在您本地浏览器 Web Worker 内存中完成，不会将业务文件上传至任何服务器。',
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'excel-csv-diff',
+    slug: 'excel-csv-diff',
+    category: 'excel',
+    isTool: true,
+    priority: '0.95',
+    copy: {
+      en: {
+        title: 'Compare Excel & CSV Files Locally — Dirty-Data Diff & Audit Tool | SnapKitLab',
+        description:
+          'Compare two Excel (.xlsx/.xls) or CSV files 100% locally in your browser. Match by single or composite key, clean hidden CHAR(160) spaces, reconcile leading zeros ("00482" = 482), flag duplicate keys, and export a 4-sheet Audit .xlsx.',
+        keywords:
+          'compare two excel files online local, csv diff tool, excel reconciliation tool, char 160 space excel diff, leading zero text vs number excel compare, composite key spreadsheet diff',
+        h1: 'Excel & CSV Dirty-Data Diff & Reconciliation Workbench',
+        heroSubtitle:
+          'Match two spreadsheets by primary or composite key, auto-clean hidden CHAR(160) NBSP spaces & leading-zero mismatches ("00482" = 482), catch duplicate keys, and export a 4-sheet Audit .xlsx—100% offline-capable in your browser.',
+        navLabel: 'Excel / CSV Diff',
+        cardSummary: 'Key-based Excel/CSV reconciliation with CHAR(160) cleanup, leading-zero match & 4-sheet audit .xlsx.',
+        badge: 'NEW',
+        useCaseTitle: 'Built for Real-World Dirty Spreadsheets (ERP, Finance & Ops)',
+        highlights: [
+          {
+            label: 'Hidden CHAR(160) & Leading-Zero Cleanup',
+            detail:
+              'Toggle instant cleanup of invisible Excel CHAR(160) non-breaking spaces, zero-width characters, trailing padding, and text-vs-number mismatches ("00482" vs 482, "12,50" vs 12.5) without breaking 19-digit IDs.',
+          },
+          {
+            label: 'Single / Composite Keys & Duplicate Alerts',
+            detail:
+              'Auto-suggests the strongest key column (or lets you select multi-column composite keys or Row-by-Row index) while surfacing every duplicate key in Table A or Table B instead of silently overwriting rows.',
+          },
+          {
+            label: '1-Click 4-Sheet Reconciliation Audit .xlsx',
+            detail:
+              'Downloads a ready-to-share workbook containing Summary, cell-level Changes (old → new), Only_in_A, and Only_in_B tabs—plus a unified UTF-8 BOM Changes .csv.',
+          },
+        ],
+        faqs: [
+          {
+            question: 'Are my confidential financial or customer spreadsheets uploaded to a server?',
+            answer:
+              'Never. Both spreadsheets are parsed and reconciled strictly in your browser memory via SheetJS. Because SnapKitLab includes an offline-ready Service Worker (PWA), you can even disconnect your Wi-Fi after loading the page and run the diff completely offline.',
+          },
+          {
+            question: 'Why does Excel VLOOKUP/XLOOKUP fail when values look identical?',
+            answer:
+              'Exports from ERPs, web portals, and PDFs frequently embed invisible CHAR(160) non-breaking spaces, trailing spaces, or store numeric SKUs as text ("00482") while another sheet stores them as numbers (482). SnapKitLab normalizes both with one toggle and reports exactly how many dirty cells were cleaned.',
+          },
+          {
+            question: 'What happens if a match key appears multiple times (duplicate keys)?',
+            answer:
+              'Unlike naive map lookups that silently drop earlier rows, SnapKitLab preserves every occurrence, tags duplicate rows with a DUP badge, reports exact duplicate counts for Table A and Table B, and includes a duplicate_flag column in exported audit reports.',
+          },
+          {
+            question: 'Can I compare two sheets from different Excel files or paste directly from Google Sheets?',
+            answer:
+              'Yes. Upload any .xlsx, .xls, or .csv (including GBK Chinese CSVs and multi-sheet WPS workbooks) and pick the exact sheet on each side—or click Paste and Ctrl+V cells directly from Excel, WPS, or Google Sheets.',
+          },
+        ],
+      },
+      zh: {
+        title: '免费本地 Excel / CSV 脏数据对账查错工具 — 支持复合主键与审计报告导出 | SnapKitLab',
+        description:
+          '100% 浏览器本地对比两份 Excel (.xlsx/.xls) 或 CSV 表格：支持单列/复合主键匹配、自动清洗 CHAR(160) 隐形空格与前导零差异（"00482" = 482）、重复主键预警，一键导出 4-Sheet 对账审计 .xlsx。',
+        keywords:
+          'Excel表格对比工具, CSV对比查错, 本地Excel对账, CHAR 160隐形空格, Excel前导零对比, 复合主键表格比对, 隐私安全对账工具',
+        h1: 'Excel / CSV 脏数据对账查错工作台',
+        heroSubtitle:
+          '按单列或复合主键秒级比对两份表格，自动容错清洗 CHAR(160) 隐形空格与前导零数字差异（"00482" = 482），精准揪出重复主键与新增/缺失行，一键导出 4-Sheet 审计报告 .xlsx（支持断网离线使用）。',
+        navLabel: 'Excel / CSV 对账',
+        cardSummary: '单列/复合主键对账，自动清洗 CHAR(160) 空格与前导零差异，一键导出 4-Sheet 审计报告。',
+        badge: 'NEW',
+        useCaseTitle: '专治真实财务、运营与 ERP 导出表格的四大脏数据痛点',
+        highlights: [
+          {
+            label: '隐形 CHAR(160) 空格与前导零智能清洗',
+            detail:
+              '一键忽略网页/ERP 导出的不可见 CHAR(160) 不换行空格、零宽字符与首尾空格，并智能对齐文本型前导零与数字（如 "00482" 与 482、"12,50" 与 12.5），同时确保 19 位长整数 ID 不丢精度。',
+          },
+          {
+            label: '单列 / 复合主键匹配 + 重复主键零遗漏预警',
+            detail:
+              '自动推荐最佳匹配主键，支持多选复合主键或按行号逐行对比；遇到表 A 或表 B 存在重复主键时绝不静默覆盖，完整标出 DUP 徽章与统计数量。',
+          },
+          {
+            label: '一键导出 4-Sheet 对账审计报告 .xlsx',
+            detail:
+              '直接生成含 Summary（汇总）、Changes（单元格级原值→新值明细）、Only_in_A（缺失行）、Only_in_B（新增行）四个工作表的标准 Excel 审计簿，亦可导出防乱码 UTF-8 BOM 差异 CSV。',
+          },
+        ],
+        faqs: [
+          {
+            question: '把财务对账表或客户订单 Excel 放进来安全吗？会上传服务器吗？',
+            answer:
+              '绝不上传。所有表格解析、脏数据比对与审计报告导出均 100% 在您本地浏览器内存中完成。由于站点内置了离线 PWA Service Worker，您甚至可以在加载页面后直接断开网络（拔网线/关 Wi-Fi）继续完成全部对账。',
+          },
+          {
+            question: '为什么 Excel 里看着一模一样的单号，VLOOKUP 却死活匹配不上？',
+            answer:
+              'ERP 和网页后台导出的表格经常混入不可见的 CHAR(160) 不换行空格、尾部空格，或者一边是文本格式前导零（"00482"）另一边是数值（482）。开启本工具的「脏数据容错」开关即可自动对齐，并统计共净化了多少处脏单元格。',
+          },
+          {
+            question: '如果某张表里有重复主键（比如同一个订单号出现两次），会漏掉吗？',
+            answer:
+              '不会。传统脚本用哈希表覆盖会悄悄吞掉重复行，SnapKitLab 会保留全部重复记录、在界面高亮 DUP 标签，并在导出的审计报告中专门标出 duplicate_flag。',
+          },
+          {
+            question: '支持 WPS 导出的多 Sheet 表格、GBK 中文 CSV 或直接复制粘贴吗？',
+            answer:
+              '全部支持。您可以直接拖入 .xlsx/.xls/.csv 文件并分别选择对比的工作表，也可以直接点击「粘贴表格」把 Excel / WPS / 飞书表格里 Ctrl+C 复制的区域粘贴进来立刻对账。',
           },
         ],
       },
@@ -1449,6 +1574,80 @@ export const PAGES: PageDefinition[] = [
         heroSubtitle: 'DevOps 与 Kubernetes 配置转换必看的标量引号保护与 Key 排序实战。',
         navLabel: 'YAML 避坑指南',
         cardSummary: '防范 NO、on、00123 在 YAML 解析中静默变质的实用指南。',
+        useCaseTitle: '实战指南',
+        highlights: [],
+        faqs: [],
+      },
+    },
+  },
+  {
+    id: 'guide-openai-batch-status-zero',
+    slug: 'guides/openai-batch-status-code-0-custom-id-retry',
+    category: 'guides',
+    isTool: false,
+    priority: '0.85',
+    copy: {
+      en: {
+        title: 'How to Fix OpenAI Batch API status_code: 0 Silent Drops & Missing custom_id Rows | SnapKitLab',
+        description:
+          'Diagnose why OpenAI Batch API outputs return status_code: 0 with error: null, why output.jsonl arrives out of order or missing IDs, and how to audit 50%-off Batch cost and build retry.jsonl locally.',
+        keywords:
+          'OpenAI Batch API status_code 0, OpenAI batch missing custom_id, OpenAI batch duplicate custom_id, OpenAI batch retry jsonl, Gemini batch JSONL to Excel',
+        h1: 'Fixing OpenAI Batch API status_code: 0 Silent Drops, Missing IDs & Billing Discrepancies',
+        heroSubtitle:
+          'Catch status_code: 0 rows with error: null, detect missing or duplicate custom_id records, audit 50%-off Batch spend, and export retry.jsonl locally.',
+        navLabel: 'Batch status_code: 0 Guide',
+        cardSummary: 'Diagnose status_code: 0 silent drops, missing/duplicate custom_id rows & export retry.jsonl.',
+        useCaseTitle: 'Guide',
+        highlights: [],
+        faqs: [],
+      },
+      zh: {
+        title: '排查 OpenAI Batch API status_code: 0 静默丢弃、漏行与重复扣费实战指南 | SnapKitLab',
+        description:
+          '深入解析 OpenAI Batch API 中 status_code: 0 且 error: null 的静默丢弃陷阱、漏返回 custom_id 与重复行账单核对，以及纯本地一键生成 retry.jsonl 重跑方案。',
+        keywords: 'OpenAI Batch status_code 0, OpenAI Batch漏行, OpenAI Batch重复扣费, retry.jsonl导出, Gemini Batch JSONL',
+        h1: 'OpenAI Batch API 出现 status_code: 0 静默丢弃与 custom_id 漏行？完整排查与重跑指南',
+        heroSubtitle: '精准揪出 error 为 null 的隐性失败任务、核算 Batch 五折账单并一键导出 retry.jsonl。',
+        navLabel: 'Batch status 0 排查指南',
+        cardSummary: '排查 status_code: 0 静默丢弃、漏行与重复扣费，并一键生成 retry.jsonl。',
+        useCaseTitle: '实战指南',
+        highlights: [],
+        faqs: [],
+      },
+    },
+  },
+  {
+    id: 'guide-excel-csv-reconciliation',
+    slug: 'guides/compare-excel-csv-dirty-data-reconciliation',
+    category: 'guides',
+    isTool: false,
+    priority: '0.85',
+    copy: {
+      en: {
+        title: 'How to Compare Two Messy Excel / CSV Files Without VLOOKUP Breaking (CHAR(160) & Leading Zeros) | SnapKitLab',
+        description:
+          'Why Excel VLOOKUP and pandas merges miss matches on CHAR(160) non-breaking spaces, leading-zero text SKUs ("00482" vs 482), and duplicate keys—plus a 100% local reconciliation workflow.',
+        keywords:
+          'compare two excel files dirty data, Excel VLOOKUP CHAR 160 space fix, compare leading zeros Excel CSV, spreadsheet reconciliation audit xlsx, duplicate key CSV diff',
+        h1: 'How to Compare Two Messy Excel or CSV Files Without VLOOKUP Breaking',
+        heroSubtitle:
+          'Fix invisible CHAR(160) spaces, "00482" vs 482 type mismatches, and hidden duplicate keys—then export a 4-sheet reconciliation audit workbook locally.',
+        navLabel: 'Excel / CSV Diff Guide',
+        cardSummary: 'Clean CHAR(160) NBSP, match leading zeros ("00482" = 482) & export 4-sheet audit workbooks.',
+        useCaseTitle: 'Guide',
+        highlights: [],
+        faqs: [],
+      },
+      zh: {
+        title: '告别 VLOOKUP 匹配失败：Excel / CSV 脏数据对账指南（CHAR(160) 空格、前导零与重复主键） | SnapKitLab',
+        description:
+          '详解 ERP 与财务对账中肉眼看不见的 CHAR(160) 不换行空格、前导零文本与数字错位（"00482" vs 482）以及重复主键漏算问题，附纯本地 4-Sheet 审计导出方案。',
+        keywords: 'Excel对账VLOOKUP失败, CHAR 160隐形空格清洗, Excel前导零对比, CSV表格差异审计报告',
+        h1: '告别 VLOOKUP 匹配失败：如何用纯本地工具搞定脏数据 Excel / CSV 对账查错',
+        heroSubtitle: '一举解决 CHAR(160) 隐形空格、前导零格式错位与重复主键吞行三大对账噩梦。',
+        navLabel: 'Excel/CSV 对账指南',
+        cardSummary: '解决 CHAR(160) 隐形空格、前导零错位与重复主键吞行，一键导出审计报告。',
         useCaseTitle: '实战指南',
         highlights: [],
         faqs: [],
@@ -1680,6 +1879,9 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       publisher: orgEntity,
     });
   } else if (page.category === 'guides' && pageId !== 'guides') {
+    const isNewV12Guide =
+      pageId === 'guide-openai-batch-status-zero' ||
+      pageId === 'guide-excel-csv-reconciliation';
     schemas.push({
       '@context': 'https://schema.org',
       '@type': 'TechArticle',
@@ -1687,8 +1889,12 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       description: copy.description,
       url,
       inLanguage: language === 'zh' ? 'zh-CN' : 'en',
-      datePublished: '2026-12-14',
-      dateModified: pageId === 'guide-openai-batch-jsonl' ? '2026-12-15' : '2026-12-14',
+      datePublished: isNewV12Guide ? '2026-12-16' : '2026-12-14',
+      dateModified: isNewV12Guide
+        ? '2026-12-16'
+        : pageId === 'guide-openai-batch-jsonl'
+          ? '2026-12-15'
+          : '2026-12-14',
       author: orgEntity,
       publisher: orgEntity,
     });
@@ -1699,7 +1905,7 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       name: copy.h1,
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Any (Web Browser)',
-      softwareVersion: '1.1.0',
+      softwareVersion: '1.2.0',
       license: 'https://opensource.org/licenses/MIT',
       url,
       description: copy.description,

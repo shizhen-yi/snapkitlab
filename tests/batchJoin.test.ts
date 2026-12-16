@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   SAMPLE_OPENAI_BATCH_JSONL,
   SAMPLE_OPENAI_BATCH_REQUEST_JSONL,
+  estimateBatchCostUsd,
   reconcileAiBatchDataset,
 } from '../src/utils/aiBatchJsonl.ts';
 import { parseJsonlWithDiagnostics } from '../src/utils/jsonl.ts';
@@ -281,4 +282,137 @@ test('5. Detects duplicate request/response custom_ids, orphan responses, and ma
   });
   assert.ok(badReq.summary.reconciliation?.requestError);
   assert.equal(badReq.summary.reconciliation?.requestError?.line, 2);
+});
+
+test('6. Flags OpenAI status_code: 0 with error: null as silent worker drop and includes in retry.jsonl', () => {
+  const inputJsonl = [
+    JSON.stringify({
+      custom_id: 'drop-1',
+      method: 'POST',
+      url: '/v1/chat/completions',
+      body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Hello 1' }] },
+    }),
+    JSON.stringify({
+      custom_id: 'ok-2',
+      method: 'POST',
+      url: '/v1/chat/completions',
+      body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Hello 2' }] },
+    }),
+  ].join('\n');
+
+  const outputJsonl = [
+    JSON.stringify({
+      id: 'batch_req_drop1',
+      custom_id: 'drop-1',
+      response: { status_code: 0, request_id: '', body: null },
+      error: null,
+    }),
+    JSON.stringify({
+      id: 'batch_req_ok2',
+      custom_id: 'ok-2',
+      response: {
+        status_code: 200,
+        body: {
+          model: 'gpt-4o-mini',
+          choices: [{ message: { role: 'assistant', content: 'Hi there!' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 1000, completion_tokens: 500, total_tokens: 1500 },
+        },
+      },
+      error: null,
+    }),
+  ].join('\n');
+
+  const res = parseJsonlTableSync(outputJsonl, {
+    requestText: inputJsonl,
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+
+  assert.equal(res.summary.silentDropCount, 1);
+  assert.equal(res.summary.successCount, 1);
+  assert.equal(res.summary.errorCount, 1);
+  assert.equal(res.preview.rows[0].match_status, 'failed');
+  assert.ok(String(res.preview.rows[0].error).includes('status_code: 0'));
+  assert.equal(res.summary.reconciliation?.retryableCount, 1);
+  assert.equal(JSON.parse(res.retryJsonl).custom_id, 'drop-1');
+  assert.ok(res.summary.estimatedCostUsd > 0);
+});
+
+test('7. Google Gemini Batch API (key/request/candidates/usageMetadata) auto-detects, reconciles & builds retry.jsonl', () => {
+  const inputJsonl = [
+    JSON.stringify({
+      key: 'gem-1',
+      request: {
+        systemInstruction: { parts: [{ text: 'Reply with a single color.' }] },
+        contents: [{ role: 'user', parts: [{ text: 'Color of the sky?' }] }],
+      },
+    }),
+    JSON.stringify({
+      key: 'gem-2',
+      request: {
+        contents: [{ role: 'user', parts: [{ text: 'Color of grass?' }] }],
+      },
+    }),
+  ].join('\n');
+
+  const outputJsonl = [
+    JSON.stringify({
+      key: 'gem-1',
+      response: {
+        modelVersion: 'gemini-2.5-flash',
+        candidates: [
+          {
+            content: { role: 'model', parts: [{ text: 'Blue' }] },
+            finishReason: 'STOP',
+          },
+        ],
+        usageMetadata: {
+          promptTokenCount: 120,
+          candidatesTokenCount: 10,
+          totalTokenCount: 130,
+        },
+      },
+    }),
+    JSON.stringify({
+      key: 'gem-2',
+      status: { code: 8, message: 'Resource exhausted (quota)' },
+    }),
+  ].join('\n');
+
+  const res = parseJsonlTableSync(outputJsonl, {
+    requestText: inputJsonl,
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+
+  assert.equal(res.summary.detectedFormat, 'gemini-batch');
+  assert.equal(res.summary.successCount, 1);
+  assert.equal(res.summary.errorCount, 1);
+  assert.equal(res.summary.totalTokens, 130);
+  assert.ok(res.summary.estimatedCostUsd > 0);
+  assert.equal(res.preview.rows[0].request_system, 'Reply with a single color.');
+  assert.equal(res.preview.rows[0].request_prompt, 'Color of the sky?');
+  assert.equal(res.preview.rows[0].assistant_output, 'Blue');
+  assert.equal(res.preview.rows[1].match_status, 'failed');
+  assert.ok(String(res.preview.rows[1].error).includes('Resource exhausted'));
+  assert.equal(JSON.parse(res.retryJsonl).key, 'gem-2');
+});
+
+test('8. 50%-off Batch cost estimator computes accurate reference USD across providers', () => {
+  // gpt-4o-mini Batch: $0.075/1M in, $0.30/1M out
+  const mini = estimateBatchCostUsd('gpt-4o-mini-2024-07-18', 1_000_000, 1_000_000);
+  assert.ok(Math.abs(mini - 0.375) < 1e-6);
+
+  // claude-3-5-sonnet Batch: $1.50/1M in, $7.50/1M out
+  const sonnet = estimateBatchCostUsd('claude-3-5-sonnet-20241022', 1_000_000, 1_000_000);
+  assert.ok(Math.abs(sonnet - 9.0) < 1e-6);
+
+  // gemini-2.5-flash Batch: $0.15/1M in, $1.25/1M out
+  const gem = estimateBatchCostUsd('models/gemini-2.5-flash', 1_000_000, 1_000_000);
+  assert.ok(Math.abs(gem - 1.4) < 1e-6);
+
+  // Unknown model -> 0
+  assert.equal(estimateBatchCostUsd('local-llama-3', 10000, 5000), 0);
 });

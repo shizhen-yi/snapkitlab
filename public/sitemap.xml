@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://snapkitlab.com/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/" />
@@ -11,7 +11,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/" />
@@ -20,7 +20,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/json-to-yaml</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-yaml" />
@@ -29,7 +29,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/json-to-yaml</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-yaml" />
@@ -38,7 +38,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/yaml-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/yaml-to-json" />
@@ -47,7 +47,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/yaml-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/yaml-to-json" />
@@ -56,7 +56,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/json-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-excel" />
@@ -65,7 +65,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/json-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-excel" />
@@ -74,7 +74,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/excel-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/excel-to-json" />
@@ -83,7 +83,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/excel-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/excel-to-json" />
@@ -92,7 +92,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/json-to-csv</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-csv" />
@@ -101,7 +101,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/json-to-csv</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-csv" />
@@ -110,7 +110,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/csv-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/csv-to-json" />
@@ -119,7 +119,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/csv-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/csv-to-json" />
@@ -128,7 +128,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/jsonl-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/jsonl-to-excel" />
@@ -137,7 +137,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/jsonl-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/jsonl-to-excel" />
@@ -146,7 +146,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/jsonl-to-csv</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/jsonl-to-csv" />
@@ -155,7 +155,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/jsonl-to-csv</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/jsonl-to-csv" />
@@ -164,7 +164,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/jsonl-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/jsonl-to-json" />
@@ -173,7 +173,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/jsonl-to-json</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/jsonl-to-json" />
@@ -182,7 +182,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/json-to-jsonl</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-jsonl" />
@@ -191,7 +191,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/json-to-jsonl</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/json-to-jsonl" />
@@ -200,7 +200,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/openai-batch-jsonl-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/openai-batch-jsonl-to-excel" />
@@ -209,7 +209,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/openai-batch-jsonl-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/openai-batch-jsonl-to-excel" />
@@ -217,8 +217,26 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/openai-batch-jsonl-to-excel" />
   </url>
   <url>
+    <loc>https://snapkitlab.com/excel-csv-diff</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/excel-csv-diff" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/excel-csv-diff" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/excel-csv-diff" />
+  </url>
+  <url>
+    <loc>https://snapkitlab.com/zh/excel-csv-diff</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/excel-csv-diff" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/excel-csv-diff" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/excel-csv-diff" />
+  </url>
+  <url>
     <loc>https://snapkitlab.com/guides</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides" />
@@ -227,7 +245,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/guides</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides" />
@@ -236,7 +254,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/guides/openai-batch-jsonl-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/openai-batch-jsonl-to-excel" />
@@ -245,7 +263,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/guides/openai-batch-jsonl-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/openai-batch-jsonl-to-excel" />
@@ -254,7 +272,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/guides/flatten-nested-json-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/flatten-nested-json-to-excel" />
@@ -263,7 +281,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/guides/flatten-nested-json-to-excel</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/flatten-nested-json-to-excel" />
@@ -272,7 +290,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/guides/fix-excel-csv-utf8-bom-encoding</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/fix-excel-csv-utf8-bom-encoding" />
@@ -281,7 +299,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/guides/fix-excel-csv-utf8-bom-encoding</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/fix-excel-csv-utf8-bom-encoding" />
@@ -290,7 +308,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/guides/yaml-leading-zeros-norway-problem</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/yaml-leading-zeros-norway-problem" />
@@ -299,7 +317,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/guides/yaml-leading-zeros-norway-problem</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/yaml-leading-zeros-norway-problem" />
@@ -307,8 +325,44 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/yaml-leading-zeros-norway-problem" />
   </url>
   <url>
+    <loc>https://snapkitlab.com/guides/openai-batch-status-code-0-custom-id-retry</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/openai-batch-status-code-0-custom-id-retry" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/guides/openai-batch-status-code-0-custom-id-retry" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/openai-batch-status-code-0-custom-id-retry" />
+  </url>
+  <url>
+    <loc>https://snapkitlab.com/zh/guides/openai-batch-status-code-0-custom-id-retry</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/openai-batch-status-code-0-custom-id-retry" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/guides/openai-batch-status-code-0-custom-id-retry" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/openai-batch-status-code-0-custom-id-retry" />
+  </url>
+  <url>
+    <loc>https://snapkitlab.com/guides/compare-excel-csv-dirty-data-reconciliation</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/compare-excel-csv-dirty-data-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/guides/compare-excel-csv-dirty-data-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/compare-excel-csv-dirty-data-reconciliation" />
+  </url>
+  <url>
+    <loc>https://snapkitlab.com/zh/guides/compare-excel-csv-dirty-data-reconciliation</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/compare-excel-csv-dirty-data-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/guides/compare-excel-csv-dirty-data-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/compare-excel-csv-dirty-data-reconciliation" />
+  </url>
+  <url>
     <loc>https://snapkitlab.com/about</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/about" />
@@ -317,7 +371,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/about</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/about" />
@@ -326,7 +380,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/privacy</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/privacy" />
@@ -335,7 +389,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/privacy</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.4</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/privacy" />
@@ -344,7 +398,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/terms</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/terms" />
@@ -353,7 +407,7 @@
   </url>
   <url>
     <loc>https://snapkitlab.com/zh/terms</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.4</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/terms" />

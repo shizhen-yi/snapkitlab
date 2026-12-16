@@ -2,7 +2,7 @@ export type ThemeMode = 'dark' | 'light';
 
 export type Language = 'en' | 'zh';
 
-export type MainTab = 'json-yaml' | 'json-excel' | 'jsonl';
+export type MainTab = 'json-yaml' | 'json-excel' | 'jsonl' | 'excel-diff';
 
 export type PageId =
   | 'home'
@@ -17,8 +17,11 @@ export type PageId =
   | 'jsonl-to-json'
   | 'json-to-jsonl'
   | 'openai-batch-jsonl-to-excel'
+  | 'excel-csv-diff'
   | 'guides'
   | 'guide-openai-batch-jsonl'
+  | 'guide-openai-batch-status-zero'
+  | 'guide-excel-csv-reconciliation'
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'
   | 'guide-yaml-norway-problem'

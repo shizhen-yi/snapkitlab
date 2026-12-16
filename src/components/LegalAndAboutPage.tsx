@@ -78,7 +78,10 @@ export function LegalAndAboutPage({
                       <strong>高保真往返</strong>：自动保护 YAML 中的前导零与布尔关键词字符串；CSV 导出默认写入 UTF-8 BOM（<code>EF BB BF</code>），解决 Excel 打开中文乱码。
                     </li>
                     <li>
-                      <strong>AI 与批处理工作流原生支持</strong>：内置 JSONL / NDJSON 与 OpenAI / Anthropic Batch API 专用工作台，支持自动解包模型回复与 Token 统计、按 <code>custom_id</code> 关联原始 <code>input.jsonl</code> 与 <code>error.jsonl</code>、检测缺失/重复/失败任务，并一键导出重试 <code>retry.jsonl</code>。
+                      <strong>AI 与批处理工作流原生支持</strong>：内置 JSONL / NDJSON 与 OpenAI / Anthropic / Gemini Batch API 专用工作台，支持自动解包模型回复、Token 统计与 Batch 五折费用估算、识别 <code>status_code: 0</code> 静默丢弃、按 <code>custom_id</code> 关联原始 <code>input.jsonl</code> 与 <code>error.jsonl</code> 并一键导出重试 <code>retry.jsonl</code>。
+                    </li>
+                    <li>
+                      <strong>Excel / CSV 脏数据对账查错与离线 PWA</strong>：内置纯前端表格对账引擎，支持单列/复合主键匹配、重复主键预警、<code>CHAR(160)</code> 隐形空格与前导零（<code>&quot;00482&quot;</code> vs <code>482</code>）容错清洗，以及一键导出 4-Sheet 审计报告 <code>.xlsx</code>；并内置本地 Service Worker 支持断网离线运行。
                     </li>
                     <li>
                       <strong>MIT 协议完全开源</strong>：完整前端源码公开在{' '}
@@ -151,11 +154,19 @@ export function LegalAndAboutPage({
                     </li>
                     <li>
                       <strong>Modern AI &amp; Batch API Workflows</strong>: Dedicated JSONL / NDJSON
-                      and OpenAI / Anthropic Batch workbench with clean output unwrapping, token
-                      totals, optional <code>custom_id</code> reconciliation across{' '}
+                      and OpenAI / Anthropic / Gemini Batch workbench with clean output unwrapping,
+                      token &amp; 50%-off Batch cost estimation, explicit <code>status_code: 0</code>{' '}
+                      silent-drop diagnosis, <code>custom_id</code> reconciliation across{' '}
                       <code>input.jsonl</code>, <code>output.jsonl</code>, and{' '}
-                      <code>error.jsonl</code>, plus 1-click <code>retry.jsonl</code> export for
-                      failed or missing tasks.
+                      <code>error.jsonl</code>, plus 1-click <code>retry.jsonl</code> export.
+                    </li>
+                    <li>
+                      <strong>Excel / CSV Dirty-Data Diff &amp; Offline-Ready PWA</strong>: Compare
+                      two spreadsheets or pasted tables by single/composite key with{' '}
+                      <code>CHAR(160)</code> NBSP cleanup, leading-zero matching (
+                      <code>&quot;00482&quot; = 482</code>), duplicate-key detection, and 4-sheet
+                      audit <code>.xlsx</code> export—all backed by an offline-capable Service
+                      Worker.
                     </li>
                     <li>
                       <strong>MIT Open Source</strong>: Full source code is publicly auditable and
@@ -228,7 +239,7 @@ export function LegalAndAboutPage({
                     >
                       github.com/snapkitlab/snapkitlab
                     </a>{' '}
-                    查阅完整源代码，或在转换操作期间打开浏览器开发者工具（<code>F12 → Network</code>）核实转换过程未上传您的业务文件。对于高度机密的生产数据，您也可以下载源码在完全离线环境中自行构建运行。
+                    查阅完整源代码，或在转换操作期间打开浏览器开发者工具（<code>F12 → Network</code>）核实转换过程未上传您的业务文件。由于本站已内置本地 Service Worker 离线缓存（PWA），您甚至可以在首次加载页面后<strong>直接断开 Wi-Fi / 飞行模式</strong>继续完成全部转换与对账。对于高度机密的生产数据，您也可以下载源码在完全离线环境中自行构建运行。
                   </p>
                 </section>
 
@@ -334,9 +345,11 @@ export function LegalAndAboutPage({
                       github.com/snapkitlab/snapkitlab
                     </a>
                     , or inspect browser DevTools (<code>F12 → Network</code>) during conversion to
-                    verify that your file data is not uploaded. For highly sensitive production
-                    data, you can also clone the repository and run it in a fully offline
-                    environment.
+                    verify that your file data is not uploaded. Because SnapKitLab ships with an
+                    offline-ready Service Worker (PWA), you can even{' '}
+                    <strong>disconnect your Wi-Fi after page load</strong> and run every conversion
+                    or spreadsheet diff completely offline. For highly sensitive production data,
+                    you can also clone the repository and run it in a fully air-gapped environment.
                   </p>
                 </section>
 

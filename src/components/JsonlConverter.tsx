@@ -185,9 +185,11 @@ export function JsonlConverter({
         totalRecords: 0,
         successCount: 0,
         errorCount: 0,
+        silentDropCount: 0,
         totalPromptTokens: 0,
         totalCompletionTokens: 0,
         totalTokens: 0,
+        estimatedCostUsd: 0,
         isEstimatedTokens: false,
         schemaIssueCount: 0,
       },
@@ -463,9 +465,11 @@ export function JsonlConverter({
       ? t.aiDetectedOpenAi
       : tableResult.summary.detectedFormat === 'anthropic-batch'
         ? t.aiDetectedAnthropic
-        : tableResult.summary.detectedFormat === 'finetune-messages'
-          ? t.aiDetectedFinetune
-          : null;
+        : tableResult.summary.detectedFormat === 'gemini-batch'
+          ? t.aiDetectedGemini
+          : tableResult.summary.detectedFormat === 'finetune-messages'
+            ? t.aiDetectedFinetune
+            : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -975,12 +979,25 @@ export function JsonlConverter({
                           tableResult.summary.errorCount
                         )}
                       </span>
+                      {tableResult.summary.silentDropCount > 0 && (
+                        <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
+                          {t.aiSummarySilentDrop(tableResult.summary.silentDropCount)}
+                        </span>
+                      )}
                       {tableResult.summary.totalTokens > 0 && (
                         <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-slate-700 dark:bg-white/10 dark:text-slate-200">
                           {t.aiSummaryTokens(
                             tableResult.summary.totalTokens,
                             tableResult.summary.isEstimatedTokens
                           )}
+                        </span>
+                      )}
+                      {tableResult.summary.estimatedCostUsd > 0 && (
+                        <span
+                          className="rounded bg-emerald-500/12 px-1.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-300"
+                          title={t.aiSummaryCostHint}
+                        >
+                          {t.aiSummaryCost(tableResult.summary.estimatedCostUsd)}
                         </span>
                       )}
                       {tableResult.summary.schemaIssueCount > 0 && (

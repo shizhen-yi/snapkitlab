@@ -1,0 +1,17 @@
+{
+  "name": "SnapKitLab - Local Developer Data Toolkit",
+  "short_name": "SnapKitLab",
+  "description": "100% client-side, offline-ready JSON, YAML, Excel/CSV Diff & OpenAI/Anthropic/Gemini Batch JSONL toolkit.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

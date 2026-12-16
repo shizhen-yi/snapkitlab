@@ -6,6 +6,7 @@ import { parseJsonlWithDiagnostics, type SkippedJsonlLine } from './jsonl.ts';
 export type AiJsonlFormat =
   | 'openai-batch'
   | 'anthropic-batch'
+  | 'gemini-batch'
   | 'finetune-messages'
   | 'generic';
 
@@ -32,9 +33,11 @@ export interface AiJsonlSummary {
   totalRecords: number;
   successCount: number;
   errorCount: number;
+  silentDropCount: number;
   totalPromptTokens: number;
   totalCompletionTokens: number;
   totalTokens: number;
+  estimatedCostUsd: number;
   isEstimatedTokens: boolean;
   schemaIssueCount: number;
   reconciliation?: BatchReconciliationSummary;
@@ -241,12 +244,61 @@ export function estimateTextTokens(text: string): number {
   return Math.max(1, Math.ceil(cjkChars / 1.5 + otherChars / 4));
 }
 
+/**
+ * Reference public 50%-off Batch API rates ($ USD per 1M input / output tokens).
+ * Used strictly as a local sanity-check estimate in the summary bar.
+ */
+const BATCH_PRICE_RULES: Array<{ match: RegExp; inputPerM: number; outputPerM: number }> = [
+  // OpenAI (50% Batch discount)
+  { match: /^gpt-5-nano/i, inputPerM: 0.025, outputPerM: 0.2 },
+  { match: /^gpt-5-mini/i, inputPerM: 0.125, outputPerM: 1.0 },
+  { match: /^gpt-5/i, inputPerM: 0.625, outputPerM: 5.0 },
+  { match: /^gpt-4\.1-nano/i, inputPerM: 0.05, outputPerM: 0.2 },
+  { match: /^gpt-4\.1-mini/i, inputPerM: 0.2, outputPerM: 0.8 },
+  { match: /^gpt-4\.1/i, inputPerM: 1.0, outputPerM: 4.0 },
+  { match: /^gpt-4o-mini/i, inputPerM: 0.075, outputPerM: 0.3 },
+  { match: /^gpt-4o/i, inputPerM: 1.25, outputPerM: 5.0 },
+  { match: /^o[134]-mini/i, inputPerM: 0.55, outputPerM: 2.2 },
+  { match: /^o3(?:-|$)/i, inputPerM: 1.0, outputPerM: 4.0 },
+  { match: /^o1(?:-|$)/i, inputPerM: 7.5, outputPerM: 30.0 },
+  // Anthropic Claude (50% Batch discount)
+  { match: /^claude-haiku-4/i, inputPerM: 0.5, outputPerM: 2.5 },
+  { match: /^claude-3-5-haiku/i, inputPerM: 0.4, outputPerM: 2.0 },
+  { match: /^claude-3-haiku/i, inputPerM: 0.125, outputPerM: 0.625 },
+  { match: /^claude-(?:sonnet-4|3-[57]-sonnet)/i, inputPerM: 1.5, outputPerM: 7.5 },
+  { match: /^claude-(?:opus-4|3-opus)/i, inputPerM: 7.5, outputPerM: 37.5 },
+  // Google Gemini (50% Batch discount)
+  { match: /^gemini-2\.[05]-flash-lite/i, inputPerM: 0.0375, outputPerM: 0.15 },
+  { match: /^gemini-2\.5-flash/i, inputPerM: 0.15, outputPerM: 1.25 },
+  { match: /^gemini-2\.0-flash/i, inputPerM: 0.05, outputPerM: 0.2 },
+  { match: /^gemini-(?:2\.5|1\.5)-pro/i, inputPerM: 0.625, outputPerM: 5.0 },
+];
+
+export function estimateBatchCostUsd(
+  model: string | null,
+  promptTokens: number,
+  completionTokens: number
+): number {
+  if (!model || (promptTokens <= 0 && completionTokens <= 0)) return 0;
+  const normalized = model.trim().replace(/^models\//i, '');
+  for (const rule of BATCH_PRICE_RULES) {
+    if (rule.match.test(normalized)) {
+      return (
+        (promptTokens * rule.inputPerM + completionTokens * rule.outputPerM) /
+        1_000_000
+      );
+    }
+  }
+  return 0;
+}
+
 export function detectAiJsonlFormat(items: unknown[]): AiJsonlFormat {
   const sample = items.slice(0, 20).filter(isRecord);
   if (sample.length === 0) return 'generic';
 
   let openAiCount = 0;
   let anthropicCount = 0;
+  let geminiCount = 0;
   let finetuneCount = 0;
 
   for (const rec of sample) {
@@ -254,6 +306,14 @@ export function detectAiJsonlFormat(items: unknown[]): AiJsonlFormat {
       openAiCount++;
     } else if ('custom_id' in rec && isRecord(rec.result) && 'type' in rec.result) {
       anthropicCount++;
+    } else if (
+      ('key' in rec || 'request' in rec) &&
+      ((isRecord(rec.response) &&
+        ('candidates' in rec.response || 'usageMetadata' in rec.response)) ||
+        (isRecord(rec.status) && ('code' in rec.status || 'message' in rec.status)) ||
+        ('key' in rec && !('custom_id' in rec) && isRecord(rec.error)))
+    ) {
+      geminiCount++;
     } else if (Array.isArray(rec.messages)) {
       finetuneCount++;
     }
@@ -262,6 +322,7 @@ export function detectAiJsonlFormat(items: unknown[]): AiJsonlFormat {
   const threshold = Math.max(1, Math.ceil(sample.length * 0.5));
   if (openAiCount >= threshold) return 'openai-batch';
   if (anthropicCount >= threshold) return 'anthropic-batch';
+  if (geminiCount >= threshold) return 'gemini-batch';
   if (finetuneCount >= threshold) return 'finetune-messages';
   return 'generic';
 }
@@ -286,9 +347,11 @@ function extractMessageContent(content: unknown): string {
 function extractOpenAiBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
+  silentDrop: boolean;
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  estimatedCostUsd: number;
 } {
   const customId = rec.custom_id ?? rec.id ?? null;
   const response = isRecord(rec.response) ? rec.response : null;
@@ -298,7 +361,7 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
 
   let assistantOutput: string | null = null;
   let finishReason: string | null = null;
-  let model: string | null = body && typeof body.model === 'string' ? body.model : null;
+  const model: string | null = body && typeof body.model === 'string' ? body.model : null;
 
   // Chat Completions API shape
   if (body && Array.isArray(body.choices) && body.choices.length > 0) {
@@ -347,7 +410,8 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
       ? usage.total_tokens
       : promptTokens + completionTokens;
 
-  // Error extraction
+  // Error extraction + explicit OpenAI status_code: 0 silent worker drop detection
+  const silentDrop = statusCode === 0;
   let errorText: string | null = null;
   if (isRecord(rec.error)) {
     errorText =
@@ -361,9 +425,12 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
       typeof body.error.message === 'string'
         ? body.error.message
         : JSON.stringify(body.error);
+  } else if (silentDrop) {
+    errorText = 'Silent worker drop (status_code: 0 — no upstream HTTP response)';
   }
 
-  const ok = !errorText && (statusCode === null || (statusCode >= 200 && statusCode < 300));
+  const ok = !silentDrop && !errorText && (statusCode === null || (statusCode >= 200 && statusCode < 300));
+  const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
 
   return {
     row: {
@@ -378,18 +445,22 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
       error: errorText,
     },
     ok,
+    silentDrop,
     promptTokens,
     completionTokens,
     totalTokens,
+    estimatedCostUsd,
   };
 }
 
 function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
+  silentDrop: boolean;
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  estimatedCostUsd: number;
 } {
   const customId = rec.custom_id ?? null;
   const result = isRecord(rec.result) ? rec.result : null;
@@ -418,6 +489,7 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = resultType === 'succeeded' && !errorText;
+  const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
 
   return {
     row: {
@@ -432,9 +504,116 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
       error: errorText,
     },
     ok,
+    silentDrop: false,
     promptTokens,
     completionTokens,
     totalTokens,
+    estimatedCostUsd,
+  };
+}
+
+function extractGeminiPartsText(parts: unknown): string {
+  if (!Array.isArray(parts)) return '';
+  const chunks: string[] = [];
+  for (const part of parts) {
+    if (isRecord(part) && typeof part.text === 'string' && part.text) {
+      chunks.push(part.text);
+    }
+  }
+  return chunks.join('\n');
+}
+
+function extractGeminiBatchRow(rec: Record<string, unknown>): {
+  row: Record<string, unknown>;
+  ok: boolean;
+  silentDrop: boolean;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+} {
+  const customId = rec.key ?? rec.custom_id ?? rec.id ?? null;
+  const response = isRecord(rec.response) ? rec.response : null;
+  const model =
+    response && typeof response.modelVersion === 'string'
+      ? response.modelVersion
+      : response && typeof response.model === 'string'
+        ? response.model
+        : null;
+
+  let assistantOutput: string | null = null;
+  let finishReason: string | null = null;
+
+  if (response && Array.isArray(response.candidates) && response.candidates.length > 0) {
+    const first = response.candidates[0];
+    if (isRecord(first)) {
+      if (isRecord(first.content)) {
+        const text = extractGeminiPartsText(first.content.parts);
+        if (text) assistantOutput = text;
+      }
+      if (typeof first.finishReason === 'string') {
+        finishReason = first.finishReason;
+      }
+    }
+  }
+
+  const usage = response && isRecord(response.usageMetadata) ? response.usageMetadata : null;
+  const promptTokens =
+    usage && typeof usage.promptTokenCount === 'number' ? usage.promptTokenCount : 0;
+  const completionTokens =
+    usage && typeof usage.candidatesTokenCount === 'number'
+      ? usage.candidatesTokenCount
+      : 0;
+  const totalTokens =
+    usage && typeof usage.totalTokenCount === 'number'
+      ? usage.totalTokenCount
+      : promptTokens + completionTokens;
+
+  let errorText: string | null = null;
+  let statusCode: number | null = response ? 200 : null;
+
+  if (isRecord(rec.error)) {
+    if (typeof rec.error.code === 'number') statusCode = rec.error.code;
+    errorText =
+      typeof rec.error.message === 'string'
+        ? rec.error.message
+        : JSON.stringify(rec.error);
+  } else if (typeof rec.error === 'string' && rec.error) {
+    errorText = rec.error;
+  } else if (isRecord(rec.status)) {
+    const code = typeof rec.status.code === 'number' ? rec.status.code : null;
+    if (code !== null && code !== 0) {
+      statusCode = code;
+      errorText =
+        typeof rec.status.message === 'string'
+          ? rec.status.message
+          : `Gemini status code ${code}`;
+    } else if (typeof rec.status.message === 'string' && rec.status.message.trim() && !response) {
+      errorText = rec.status.message;
+    }
+  }
+
+  const ok = !errorText && response !== null;
+  const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
+
+  return {
+    row: {
+      custom_id: customId,
+      status_code: statusCode,
+      model,
+      assistant_output: assistantOutput,
+      finish_reason: finishReason,
+      prompt_tokens: promptTokens || null,
+      completion_tokens: completionTokens || null,
+      total_tokens: totalTokens || null,
+      error: errorText,
+    },
+    ok,
+    silentDrop: false,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    estimatedCostUsd,
   };
 }
 
@@ -519,31 +698,47 @@ export function extractAiJsonlDataset(
         totalRecords: 0,
         successCount: 0,
         errorCount: 0,
+        silentDropCount: 0,
         totalPromptTokens: 0,
         totalCompletionTokens: 0,
         totalTokens: 0,
+        estimatedCostUsd: 0,
         isEstimatedTokens: false,
         schemaIssueCount: 0,
       },
     };
   }
 
-  if (detectedFormat === 'openai-batch') {
+  if (
+    detectedFormat === 'openai-batch' ||
+    detectedFormat === 'anthropic-batch' ||
+    detectedFormat === 'gemini-batch'
+  ) {
     const rows: Record<string, unknown>[] = [];
     let successCount = 0;
     let errorCount = 0;
+    let silentDropCount = 0;
     let totalPromptTokens = 0;
     let totalCompletionTokens = 0;
     let totalTokens = 0;
+    let estimatedCostUsd = 0;
 
     for (const item of items) {
-      const extracted = extractOpenAiBatchRow(isRecord(item) ? item : { value: item });
+      const rec = isRecord(item) ? item : { value: item };
+      const extracted =
+        detectedFormat === 'anthropic-batch'
+          ? extractAnthropicBatchRow(rec)
+          : detectedFormat === 'gemini-batch'
+            ? extractGeminiBatchRow(rec)
+            : extractOpenAiBatchRow(rec);
       rows.push(extracted.row);
       if (extracted.ok) successCount++;
       else errorCount++;
+      if (extracted.silentDrop) silentDropCount++;
       totalPromptTokens += extracted.promptTokens;
       totalCompletionTokens += extracted.completionTokens;
       totalTokens += extracted.totalTokens;
+      estimatedCostUsd += extracted.estimatedCostUsd;
     }
 
     return {
@@ -553,43 +748,11 @@ export function extractAiJsonlDataset(
         totalRecords: items.length,
         successCount,
         errorCount,
+        silentDropCount,
         totalPromptTokens,
         totalCompletionTokens,
         totalTokens,
-        isEstimatedTokens: false,
-        schemaIssueCount: 0,
-      },
-    };
-  }
-
-  if (detectedFormat === 'anthropic-batch') {
-    const rows: Record<string, unknown>[] = [];
-    let successCount = 0;
-    let errorCount = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-    let totalTokens = 0;
-
-    for (const item of items) {
-      const extracted = extractAnthropicBatchRow(isRecord(item) ? item : { value: item });
-      rows.push(extracted.row);
-      if (extracted.ok) successCount++;
-      else errorCount++;
-      totalPromptTokens += extracted.promptTokens;
-      totalCompletionTokens += extracted.completionTokens;
-      totalTokens += extracted.totalTokens;
-    }
-
-    return {
-      preview: recordsToTablePreview(rows, false),
-      summary: {
-        detectedFormat,
-        totalRecords: items.length,
-        successCount,
-        errorCount,
-        totalPromptTokens,
-        totalCompletionTokens,
-        totalTokens,
+        estimatedCostUsd,
         isEstimatedTokens: false,
         schemaIssueCount: 0,
       },
@@ -618,9 +781,11 @@ export function extractAiJsonlDataset(
         totalRecords: items.length,
         successCount: validCount,
         errorCount: invalidCount,
+        silentDropCount: 0,
         totalPromptTokens: 0,
         totalCompletionTokens: 0,
         totalTokens: estTotalTokens,
+        estimatedCostUsd: 0,
         isEstimatedTokens: true,
         schemaIssueCount: invalidCount,
       },
@@ -639,9 +804,11 @@ export function extractAiJsonlDataset(
       totalRecords: items.length,
       successCount: items.length,
       errorCount: 0,
+      silentDropCount: 0,
       totalPromptTokens: 0,
       totalCompletionTokens: 0,
       totalTokens: estTokens,
+      estimatedCostUsd: 0,
       isEstimatedTokens: true,
       schemaIssueCount: 0,
     },
@@ -685,18 +852,20 @@ function extractBatchRequestMeta(
   rawLine: string,
   lineNumber: number
 ): ParsedBatchRequest {
-  const rawId = rec.custom_id ?? rec.id;
+  const rawId = rec.custom_id ?? rec.key ?? rec.id;
   const customId =
     rawId !== undefined && rawId !== null && String(rawId).trim() !== ''
       ? String(rawId)
       : `(line-${lineNumber})`;
 
-  // OpenAI Batch uses `body`, Anthropic Message Batches uses `params`
+  // OpenAI Batch uses `body`, Anthropic Message Batches uses `params`, Gemini Batch uses `request`
   const payload = isRecord(rec.body)
     ? rec.body
     : isRecord(rec.params)
       ? rec.params
-      : rec;
+      : isRecord(rec.request)
+        ? rec.request
+        : rec;
 
   const requestModel =
     typeof payload.model === 'string' ? payload.model : null;
@@ -704,12 +873,21 @@ function extractBatchRequestMeta(
   const systemParts: string[] = [];
   const promptParts: string[] = [];
 
-  // OpenAI Responses API `instructions` or Anthropic top-level `system`
+  // OpenAI Responses API `instructions`, Anthropic top-level `system`, or Gemini `systemInstruction`
   if (typeof payload.instructions === 'string' && payload.instructions.trim()) {
     systemParts.push(payload.instructions);
   }
   if (payload.system !== undefined && payload.system !== null) {
     const sysText = extractMessageContent(payload.system);
+    if (sysText) systemParts.push(sysText);
+  }
+  const sysInstr = isRecord(payload.systemInstruction)
+    ? payload.systemInstruction
+    : isRecord(payload.system_instruction)
+      ? payload.system_instruction
+      : null;
+  if (sysInstr) {
+    const sysText = extractGeminiPartsText(sysInstr.parts);
     if (sysText) systemParts.push(sysText);
   }
 
@@ -726,6 +904,23 @@ function extractBatchRequestMeta(
         promptParts.push(text);
       } else {
         promptParts.push(`[${role || 'msg'}] ${text}`);
+      }
+    }
+  }
+
+  // Gemini Batch `contents` array
+  if (promptParts.length === 0 && Array.isArray(payload.contents)) {
+    for (const contentItem of payload.contents) {
+      if (!isRecord(contentItem)) continue;
+      const role = typeof contentItem.role === 'string' ? contentItem.role : 'user';
+      const text = extractGeminiPartsText(contentItem.parts);
+      if (!text) continue;
+      if (role === 'system') {
+        systemParts.push(text);
+      } else if (role === 'user') {
+        promptParts.push(text);
+      } else {
+        promptParts.push(`[${role}] ${text}`);
       }
     }
   }
@@ -929,10 +1124,18 @@ export function reconcileAiBatchDataset(
     (detectedOutputFormat === 'generic' &&
       combinedResponseItems.length === 0 &&
       parsedReq.requests.some((r) => r.rawLine.includes('"params"')));
+  const isGemini =
+    detectedOutputFormat === 'gemini-batch' ||
+    (!isAnthropic &&
+      detectedOutputFormat === 'generic' &&
+      combinedResponseItems.length === 0 &&
+      parsedReq.requests.some((r) => r.rawLine.includes('"contents"') && r.rawLine.includes('"request"')));
 
   const effectiveFormat: AiJsonlFormat = isAnthropic
     ? 'anthropic-batch'
-    : 'openai-batch';
+    : isGemini
+      ? 'gemini-batch'
+      : 'openai-batch';
 
   // Index requests by custom_id preserving submission order
   const reqCountById = new Map<string, number>();
@@ -956,9 +1159,11 @@ export function reconcileAiBatchDataset(
     customId: string;
     row: Record<string, unknown>;
     ok: boolean;
+    silentDrop: boolean;
     promptTokens: number;
     completionTokens: number;
     totalTokens: number;
+    estimatedCostUsd: number;
   }
 
   const responsesById = new Map<string, ExtractedResponse[]>();
@@ -969,13 +1174,17 @@ export function reconcileAiBatchDataset(
   let totalTokens = 0;
   let totalOkResponses = 0;
   let totalErrResponses = 0;
+  let silentDropCount = 0;
+  let estimatedCostUsd = 0;
 
   for (let i = 0; i < combinedResponseItems.length; i++) {
     const item = combinedResponseItems[i];
     const rec = isRecord(item) ? item : { value: item };
     const extracted = isAnthropic
       ? extractAnthropicBatchRow(rec)
-      : extractOpenAiBatchRow(rec);
+      : isGemini
+        ? extractGeminiBatchRow(rec)
+        : extractOpenAiBatchRow(rec);
 
     const rawId = extracted.row.custom_id;
     const customId =
@@ -986,6 +1195,8 @@ export function reconcileAiBatchDataset(
     totalPromptTokens += extracted.promptTokens;
     totalCompletionTokens += extracted.completionTokens;
     totalTokens += extracted.totalTokens;
+    estimatedCostUsd += extracted.estimatedCostUsd;
+    if (extracted.silentDrop) silentDropCount++;
     if (extracted.ok) totalOkResponses++;
     else totalErrResponses++;
 
@@ -993,9 +1204,11 @@ export function reconcileAiBatchDataset(
       customId,
       row: extracted.row,
       ok: extracted.ok,
+      silentDrop: extracted.silentDrop,
       promptTokens: extracted.promptTokens,
       completionTokens: extracted.completionTokens,
       totalTokens: extracted.totalTokens,
+      estimatedCostUsd: extracted.estimatedCostUsd,
     };
 
     const existing = responsesById.get(customId);
@@ -1133,9 +1346,11 @@ export function reconcileAiBatchDataset(
       totalRecords: joinedRows.length,
       successCount: totalOkResponses,
       errorCount: totalErrResponses + missingCount,
+      silentDropCount,
       totalPromptTokens,
       totalCompletionTokens,
       totalTokens,
+      estimatedCostUsd,
       isEstimatedTokens: false,
       schemaIssueCount: 0,
       reconciliation: {

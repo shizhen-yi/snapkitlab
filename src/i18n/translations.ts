@@ -6,6 +6,7 @@ export interface Translations {
   tabJsonYaml: string;
   tabJsonExcel: string;
   tabJsonl: string;
+  tabExcelDiff: string;
   tabGuides: string;
   privacyBadgeFull: string;
   privacyBadgeShort: string;
@@ -161,9 +162,13 @@ export interface Translations {
   aiSampleFinetune: string;
   aiDetectedOpenAi: string;
   aiDetectedAnthropic: string;
+  aiDetectedGemini: string;
   aiDetectedFinetune: string;
   aiSummarySuccess: (ok: number, err: number) => string;
+  aiSummarySilentDrop: (count: number) => string;
   aiSummaryTokens: (total: number, estimated: boolean) => string;
+  aiSummaryCost: (usd: number) => string;
+  aiSummaryCostHint: string;
   aiSummarySchemaIssues: (count: number) => string;
 
   // API Envelope Unwrap & BigInt ID Guard
@@ -205,6 +210,50 @@ export interface Translations {
   batchRetryExported: (filename: string, count: number) => string;
   batchRequestErrorPrefix: (line: number, msg: string) => string;
   batchErrorFileErrorPrefix: (line: number, msg: string) => string;
+
+  // Excel / CSV Dirty-Data Diff & Reconciliation Workbench
+  diffWorkbenchTitle: string;
+  diffLoadDemoBtn: string;
+  diffSwapBtn: string;
+  diffHideInputs: string;
+  diffShowInputs: string;
+  diffTableALabel: string;
+  diffTableBLabel: string;
+  diffUploadBtn: string;
+  diffPasteBtn: string;
+  diffPastePlaceholder: string;
+  diffDropReplaceHint: string;
+  diffDropZoneTitle: string;
+  diffDropZoneHint: string;
+  diffExportAuditXlsx: string;
+  diffExportChangesCsv: string;
+  diffKeyLabel: string;
+  diffRowIndexMode: string;
+  diffNoSharedCols: string;
+  diffDirtyRulesLabel: string;
+  diffRuleTrimNbsp: string;
+  diffRuleNumericStrings: string;
+  diffRuleIgnoreCase: string;
+  diffRuleEmptyNull: string;
+  diffFilterAll: string;
+  diffFilterOnlyDiffs: string;
+  diffFilterDuplicates: string;
+  diffStatusModified: string;
+  diffStatusOnlyA: string;
+  diffStatusOnlyB: string;
+  diffStatusUnchanged: string;
+  diffDuplicateTooltip: string;
+  diffSearchPlaceholder: string;
+  diffStatDirtyCleaned: (n: number) => string;
+  diffStatNumericMatched: (n: number) => string;
+  diffStatDuplicates: (a: number, b: number) => string;
+  diffStatAddedCols: (cols: string) => string;
+  diffStatRemovedCols: (cols: string) => string;
+  diffEmptyHint: string;
+  diffNoMatchFilter: string;
+  diffColStatus: string;
+  diffColRow: string;
+  diffDemoLoaded: string;
 }
 
 const en: Translations = {
@@ -213,6 +262,7 @@ const en: Translations = {
   tabJsonYaml: 'JSON ⇄ YAML',
   tabJsonExcel: 'JSON ⇄ Excel / CSV',
   tabJsonl: 'JSONL / AI Batch',
+  tabExcelDiff: 'Excel / CSV Diff',
   tabGuides: 'Guides',
   privacyBadgeFull: '100% Client-Side Processing · Zero Server Upload',
   privacyBadgeShort: '100% Client-Side',
@@ -369,10 +419,16 @@ const en: Translations = {
   aiSampleFinetune: 'Fine-Tune Sample',
   aiDetectedOpenAi: 'OpenAI Batch API',
   aiDetectedAnthropic: 'Anthropic Batch API',
+  aiDetectedGemini: 'Gemini Batch API',
   aiDetectedFinetune: 'LLM Fine-Tuning Dataset',
   aiSummarySuccess: (ok, err) => (err > 0 ? `${ok} ok · ${err} err` : `${ok} ok`),
+  aiSummarySilentDrop: (count) => `${count} silent drop (status 0)`,
   aiSummaryTokens: (total, estimated) =>
     `${estimated ? '~' : ''}${total.toLocaleString()} tokens`,
+  aiSummaryCost: (usd) =>
+    `Est. ~$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)} (50% Batch)`,
+  aiSummaryCostHint:
+    'Local sanity-check estimate using public 50%-off Batch API list rates (excludes cached-input discounts).',
   aiSummarySchemaIssues: (count) =>
     `${count} schema ${count === 1 ? 'issue' : 'issues'}`,
 
@@ -420,6 +476,49 @@ const en: Translations = {
   batchRetryExported: (filename, count) => `Exported ${filename} (${count} retryable requests)`,
   batchRequestErrorPrefix: (line, msg) => `input.jsonl line ${line}: ${msg}`,
   batchErrorFileErrorPrefix: (line, msg) => `error.jsonl line ${line}: ${msg}`,
+
+  diffWorkbenchTitle: 'Excel / CSV Reconciliation',
+  diffLoadDemoBtn: 'Demo Pair',
+  diffSwapBtn: 'Swap A ⇄ B',
+  diffHideInputs: 'Hide Inputs',
+  diffShowInputs: 'Show Inputs',
+  diffTableALabel: 'Table A · Baseline',
+  diffTableBLabel: 'Table B · Target',
+  diffUploadBtn: 'Upload .xlsx/.csv',
+  diffPasteBtn: 'Paste',
+  diffPastePlaceholder: 'Paste CSV, semicolon CSV, or Tab-separated cells copied from Excel / Google Sheets...',
+  diffDropReplaceHint: 'Click or drop another .xlsx / .xls / .csv file to replace',
+  diffDropZoneTitle: 'Drag & drop .xlsx / .xls / .csv here',
+  diffDropZoneHint: '100% local · Supports multi-sheet Excel, WPS & GBK Chinese CSV',
+  diffExportAuditXlsx: 'Export Audit .xlsx (4 Sheets)',
+  diffExportChangesCsv: 'Export Changes .csv',
+  diffKeyLabel: 'Match Key:',
+  diffRowIndexMode: 'Row Index (1→1)',
+  diffNoSharedCols: 'No shared column names found between Table A and Table B (comparing by Row Index).',
+  diffDirtyRulesLabel: 'Dirty-Data Rules:',
+  diffRuleTrimNbsp: 'Trim Spaces & CHAR(160) NBSP',
+  diffRuleNumericStrings: 'Match Leading Zeros & Numbers ("00482" = 482)',
+  diffRuleIgnoreCase: 'Ignore Case',
+  diffRuleEmptyNull: 'Treat Empty = Null',
+  diffFilterAll: 'All',
+  diffFilterOnlyDiffs: 'Diffs Only',
+  diffFilterDuplicates: 'Duplicates',
+  diffStatusModified: 'Modified',
+  diffStatusOnlyA: 'Only in A',
+  diffStatusOnlyB: 'Only in B',
+  diffStatusUnchanged: 'Unchanged',
+  diffDuplicateTooltip: 'This match key appears more than once in Table A or Table B',
+  diffSearchPlaceholder: 'Filter by key or cell text...',
+  diffStatDirtyCleaned: (n) => `${n} dirty cells cleaned (CHAR(160)/spaces)`,
+  diffStatNumericMatched: (n) => `${n} leading-zero/numeric matches`,
+  diffStatDuplicates: (a, b) => `Duplicate keys: A(${a}) · B(${b})`,
+  diffStatAddedCols: (cols) => `+Col in B: ${cols}`,
+  diffStatRemovedCols: (cols) => `-Col from A: ${cols}`,
+  diffEmptyHint: 'Upload two .xlsx / .csv files or paste table cells above to start reconciling locally.',
+  diffNoMatchFilter: 'No rows match the current filter or search query.',
+  diffColStatus: 'Status',
+  diffColRow: 'Row',
+  diffDemoLoaded: 'Loaded realistic ERP vs Warehouse demo pair (with CHAR(160), 00482 vs 482, and duplicate key)',
 };
 
 const zh: Translations = {
@@ -428,6 +527,7 @@ const zh: Translations = {
   tabJsonYaml: 'JSON ⇄ YAML 互转',
   tabJsonExcel: 'JSON ⇄ Excel / CSV',
   tabJsonl: 'JSONL / AI 批处理',
+  tabExcelDiff: 'Excel / CSV 对账',
   tabGuides: '实战指南',
   privacyBadgeFull: '100% 本地浏览器处理，数据不上传服务器',
   privacyBadgeShort: '100% 本地处理',
@@ -581,10 +681,16 @@ const zh: Translations = {
   aiSampleFinetune: '微调数据集示例',
   aiDetectedOpenAi: 'OpenAI Batch API',
   aiDetectedAnthropic: 'Anthropic Batch API',
+  aiDetectedGemini: 'Gemini Batch API',
   aiDetectedFinetune: '大模型微调数据集',
   aiSummarySuccess: (ok, err) => (err > 0 ? `${ok} 成功 · ${err} 失败` : `${ok} 条有效`),
+  aiSummarySilentDrop: (count) => `${count} 条静默丢弃 (status 0)`,
   aiSummaryTokens: (total, estimated) =>
     `${estimated ? '约 ' : ''}${total.toLocaleString()} tokens`,
+  aiSummaryCost: (usd) =>
+    `预估 ~$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)} (Batch 5折)`,
+  aiSummaryCostHint:
+    '按公开 Batch API 五折标准单价本地估算，便于快速核对账单异常（不含缓存输入折扣）。',
   aiSummarySchemaIssues: (count) => `${count} 条格式异常`,
 
   envelopeDetected: (path, count) =>
@@ -631,6 +737,49 @@ const zh: Translations = {
   batchRetryExported: (filename, count) => `已导出 ${filename}（共 ${count} 条待重跑请求）`,
   batchRequestErrorPrefix: (line, msg) => `input.jsonl 第 ${line} 行：${msg}`,
   batchErrorFileErrorPrefix: (line, msg) => `error.jsonl 第 ${line} 行：${msg}`,
+
+  diffWorkbenchTitle: 'Excel / CSV 脏数据对账查错',
+  diffLoadDemoBtn: '对账示例',
+  diffSwapBtn: '互换 A ⇄ B',
+  diffHideInputs: '收起输入区',
+  diffShowInputs: '展开输入区',
+  diffTableALabel: '表 A · 基准表',
+  diffTableBLabel: '表 B · 对比表',
+  diffUploadBtn: '上传 .xlsx/.csv',
+  diffPasteBtn: '粘贴表格',
+  diffPastePlaceholder: '直接 Ctrl+V 粘贴从 Excel / WPS / 飞书复制的表格区域，或粘贴 CSV 文本...',
+  diffDropReplaceHint: '点击或拖入新的 .xlsx / .xls / .csv 文件替换',
+  diffDropZoneTitle: '拖拽 .xlsx / .xls / .csv 到此处',
+  diffDropZoneHint: '100% 本地处理 · 自动兼容多 Sheet Excel、WPS 及 GBK 中文 CSV',
+  diffExportAuditXlsx: '导出对账审计 .xlsx (4 Sheet)',
+  diffExportChangesCsv: '导出差异清单 .csv',
+  diffKeyLabel: '主键匹配：',
+  diffRowIndexMode: '按行号逐行对比',
+  diffNoSharedCols: '表 A 与表 B 未发现同名列（当前按行号逐行对比）。',
+  diffDirtyRulesLabel: '脏数据容错：',
+  diffRuleTrimNbsp: '忽略首尾空格与 CHAR(160) 隐形空格',
+  diffRuleNumericStrings: '兼容前导零与数字格式 ("00482" = 482)',
+  diffRuleIgnoreCase: '忽略大小写',
+  diffRuleEmptyNull: '空字符串等于 Null',
+  diffFilterAll: '全部',
+  diffFilterOnlyDiffs: '仅看差异',
+  diffFilterDuplicates: '重复主键',
+  diffStatusModified: '已修改',
+  diffStatusOnlyA: '仅在表 A',
+  diffStatusOnlyB: '仅在表 B',
+  diffStatusUnchanged: '一致',
+  diffDuplicateTooltip: '该主键在表 A 或表 B 中出现了多次',
+  diffSearchPlaceholder: '按主键或单元格内容筛选...',
+  diffStatDirtyCleaned: (n) => `已净化 ${n} 处隐形空格/CHAR(160)`,
+  diffStatNumericMatched: (n) => `已兼容 ${n} 处前导零/数字格式差异`,
+  diffStatDuplicates: (a, b) => `重复主键：表A(${a}) · 表B(${b})`,
+  diffStatAddedCols: (cols) => `表B新增列：${cols}`,
+  diffStatRemovedCols: (cols) => `表A缺失列：${cols}`,
+  diffEmptyHint: '上传两份 .xlsx / .csv 文件或粘贴表格内容，即可在浏览器本地一键对账。',
+  diffNoMatchFilter: '当前筛选条件下没有匹配的记录。',
+  diffColStatus: '状态',
+  diffColRow: '行号',
+  diffDemoLoaded: '已加载 ERP vs 仓库出货对账示例（含 CHAR(160) 隐形空格、00482 与 482、重复主键）',
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = { en, zh };

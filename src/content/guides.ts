@@ -2,6 +2,8 @@ import type { Language, PageId } from '../types/index.ts';
 
 export type GuidePageId =
   | 'guide-openai-batch-jsonl'
+  | 'guide-openai-batch-status-zero'
+  | 'guide-excel-csv-reconciliation'
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'
   | 'guide-yaml-norway-problem';
@@ -431,6 +433,212 @@ toggle: "on"`,
               '原生支持 --- 多文档 YAML 流：直接粘贴整份 K8s Deployment + Service 清单，自动转为标准 JSON 数组。',
               '递归 Key 字母排序（Sort Keys）：在导出配置提交 Git 前统一各级字段顺序，杜绝无意义的 Diff 噪音。',
               '强制双引号（Force Quotes）：跨语言微服务混用不同 YAML 解析库时，一键为所有字符串值统一加双引号最稳妥。',
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'guide-openai-batch-status-zero',
+    relatedToolId: 'openai-batch-jsonl-to-excel',
+    secondaryToolId: 'jsonl-to-excel',
+    copy: {
+      en: {
+        title: 'Fixing OpenAI Batch API status_code: 0 Silent Drops, Missing IDs & Billing Discrepancies',
+        summary:
+          'Why OpenAI Batch jobs sometimes return status_code: 0 with error: null, how missing/duplicate custom_id lines sneak past naive parsers, and how to audit 50%-off Batch cost and build retry.jsonl locally.',
+        readTime: '5 min read',
+        publishedDate: '2026-12-16',
+        tag: 'AI / Batch Debugging',
+        ctaLabel: 'Open AI Batch Reconciliation Workbench',
+        ctaDescription:
+          'Detects status_code: 0 silent drops, joins input/output/error JSONL by custom_id (OpenAI, Anthropic & Gemini), estimates 50%-off Batch spend, and exports retry.jsonl—100% locally.',
+        sections: [
+          {
+            heading: 'The "status_code: 0, error: null" Silent Worker Drop Trap',
+            paragraphs: [
+              'Production OpenAI Batch API users periodically encounter a baffling failure mode: the batch job finishes with status "completed", yet dozens of rows in output.jsonl contain response.status_code: 0, an empty or null body, and error: null.',
+              'If your downstream parser only checks `if (row.error !== null)` to detect failures, every single status_code: 0 row silently passes as a "success" with an empty string reply—corrupting datasets and wasting hours of QA.',
+            ],
+            code: {
+              label: 'Real-World OpenAI Batch Silent Worker Drop (.jsonl)',
+              content: `{"id":"batch_req_99x","custom_id":"doc-4082","response":{"status_code":0,"request_id":"","body":null},"error":null}`,
+            },
+          },
+          {
+            heading: 'Four Failure Modes to Check Before Trusting Any Batch Output',
+            paragraphs: [
+              'Before importing a Batch API export into your database or labeling sheet, always verify all four anomalies—whether you use OpenAI, Anthropic Message Batches, or Google Gemini Batch API:',
+            ],
+            bullets: [
+              'Silent worker drops (status_code: 0 with error: null): never reached upstream HTTP 200 and must be treated as failed/retryable.',
+              'Missing custom_id rows: requests present in input.jsonl that appear in neither output.jsonl nor error.jsonl.',
+              'Duplicate custom_id responses: rare internal worker retries that emit two rows for the same custom_id and can inflate billed token totals.',
+              'Separate error.jsonl splits: expired or rate-limited tasks written to a second file that must be merged back before auditing completion.',
+            ],
+          },
+          {
+            heading: '3-File Local Audit, Cost Sanity Check & 1-Click retry.jsonl',
+            paragraphs: [
+              'In SnapKitLab, drop output.jsonl into the main editor, then attach your original input.jsonl (and optional error.jsonl) using the bar underneath. The engine runs 100% locally in your browser (even offline after page load) and immediately highlights:',
+            ],
+            bullets: [
+              'Explicit "silent drop (status 0)" warning badge and error message on every status_code: 0 line.',
+              'Real-time 50%-off Batch API cost estimate across OpenAI (gpt-4o, gpt-4.1, gpt-5, o3/o4-mini), Anthropic Claude, and Gemini Batch models to spot billing anomalies fast.',
+              '1-Click "Export Retry .jsonl" bundling the exact original request lines for every failed, status_code: 0, or missing custom_id—ready to re-upload without paying twice for succeeded rows.',
+            ],
+          },
+        ],
+      },
+      zh: {
+        title: 'OpenAI Batch API 出现 status_code: 0 静默丢弃与 custom_id 漏行？完整排查与重跑指南',
+        summary:
+          '解析 OpenAI Batch 任务完成后却出现 status_code: 0 且 error: null 的隐性失败陷阱，以及如何纯本地核对缺失/重复 custom_id、估算 Batch 五折费用并一键导出 retry.jsonl。',
+        readTime: '5 分钟阅读',
+        publishedDate: '2026-12-16',
+        tag: 'AI / Batch 排障',
+        ctaLabel: '立即打开 AI Batch 对账重试工作台',
+        ctaDescription:
+          '自动识别 status_code: 0 静默丢弃、估算 OpenAI / Anthropic / Gemini Batch 五折费用、按 custom_id 关联三文件并一键导出 retry.jsonl。',
+        sections: [
+          {
+            heading: '为什么 status_code: 0 且 error: null 是最隐蔽的 Batch 陷阱？',
+            paragraphs: [
+              '很多团队在跑大规模 OpenAI Batch 任务时都踩过同一个坑：任务面板明明显示 Completed，下载回来的 output.jsonl 里却混着若干条 status_code 为 0、body 为空、且 error 字段竟然为 null 的记录。',
+              '如果你的解析脚本只通过判断 `error != null` 来筛查失败行，这些静默丢弃（Silent Worker Drop）的记录就会被误判为成功，直接把空白回复写入业务数据库。',
+            ],
+            code: {
+              label: '典型的 OpenAI Batch 静默丢弃返回行 (.jsonl)',
+              content: `{"id":"batch_req_99x","custom_id":"doc-4082","response":{"status_code":0,"request_id":"","body":null},"error":null}`,
+            },
+          },
+          {
+            heading: '批处理结果入库前必须核对的 4 类异常',
+            paragraphs: [
+              '无论使用 OpenAI Batch API、Anthropic Message Batches 还是 Google Gemini Batch API，在交付数据前都建议核查以下四项指标：',
+            ],
+            bullets: [
+              'status_code: 0 静默丢弃行：未返回有效 HTTP 2xx，必须纳入失败重试队列。',
+              '缺失 custom_id（Missing）：存在于原始 input.jsonl，却既不在 output.jsonl 也不在 error.jsonl 中的漏行任务。',
+              '重复 custom_id（Duplicate）：底层重试偶尔会产出同一 custom_id 的多条记录，容易造成 Token 统计与扣费异常。',
+              '独立 error.jsonl 拆分：超时或触发限流的任务往往被写到独立的错误文件，需要合并对齐后才能准确计算完成率。',
+            ],
+          },
+          {
+            heading: '三文件纯本地对账、五折费用核对与一键导出 retry.jsonl',
+            paragraphs: [
+              '在 SnapKitLab 中载入 output.jsonl 后，点击底部按钮附加原始 input.jsonl（以及可选的 error.jsonl），全部运算在本地浏览器内完成（支持断网离线运行）：',
+            ],
+            bullets: [
+              '自动对 status_code: 0 行打上「静默丢弃 (status 0)」红色预警徽章并写入明确报错说明。',
+              '内置 OpenAI / Anthropic / Gemini 主流模型 Batch 五折参考单价，实时汇总 Token 与预估美元花费，快速发现异常计费。',
+              '点击「导出重试 .jsonl」自动提取所有失败、status 0 与缺失任务的原始请求行，无需手写脚本即可直接二次提交。',
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'guide-excel-csv-reconciliation',
+    relatedToolId: 'excel-csv-diff',
+    secondaryToolId: 'excel-to-json',
+    copy: {
+      en: {
+        title: 'How to Compare Two Messy Excel or CSV Files Without VLOOKUP Breaking',
+        summary:
+          'Why Excel VLOOKUP and XLOOKUP fail on invisible CHAR(160) non-breaking spaces, leading-zero SKUs ("00482" vs 482), and duplicate keys—and how to generate a 4-sheet audit workbook locally.',
+        readTime: '6 min read',
+        publishedDate: '2026-12-16',
+        tag: 'Excel / Data Ops',
+        ctaLabel: 'Open Excel / CSV Dirty-Data Diff Workbench',
+        ctaDescription:
+          'Compare two .xlsx / .csv files or pasted tables by single/composite key with CHAR(160) cleanup, leading-zero matching, duplicate alerts, and 4-sheet Audit .xlsx export—100% locally.',
+        sections: [
+          {
+            heading: 'Why Values That Look Identical Still Fail VLOOKUP & XLOOKUP',
+            paragraphs: [
+              'Anyone reconciling ERP exports against warehouse, bank, or vendor spreadsheets has stared at two cells that look 100% identical to the human eye—yet Excel returns #N/A or flags every row as changed.',
+              'In practice, three invisible dirty-data bugs cause 90% of false spreadsheet diffs:',
+            ],
+            bullets: [
+              'Invisible CHAR(160) Non-Breaking Spaces (&nbsp;) and zero-width characters copied from web portals or PDFs—Excel TRIM() does NOT remove CHAR(160)!',
+              'Text-vs-Number leading-zero drift: one system exports SKU "00482" as text while Excel silently converts it to the number 482 (or formats decimals as European "12,50" vs 12.50).',
+              'Silent duplicate key overwrites: VLOOKUP always stops at the first matching row, quietly hiding duplicate invoices or double-shipped orders.',
+            ],
+          },
+          {
+            heading: 'Single Keys, Composite Keys & Duplicate-Safe Reconciliation',
+            paragraphs: [
+              'Row-by-row comparison breaks the moment a single row is inserted or sorted differently. True reconciliation aligns records by a business key (such as order_id, sku, or a multi-column composite key like store_id + invoice_no).',
+              'Unlike naive scripts that overwrite keys in a hash map, SnapKitLab indexes every occurrence per key, pairs them deterministically, tags duplicates with a DUP badge, and preserves exact row numbers from both Table A and Table B.',
+            ],
+            code: {
+              label: 'Dirty-Data Normalization Example (Handled Automatically)',
+              content: `Table A (ERP):       order_id=ORD-1003 | sku="00482" | customer="Acme Corp\\u00A0 " | price="12.50"
+Table B (Warehouse): order_id=ORD-1003 | sku=482     | customer="Acme Corp"        | price="12,50"
+Result with Rules ON: Unchanged (1 dirty CHAR(160) cell cleaned, 2 leading-zero/numeric matches)`,
+            },
+          },
+          {
+            heading: 'Exporting a Clean 4-Sheet Audit Workbook (.xlsx) Offline',
+            paragraphs: [
+              'Finance, ops, and compliance teams rarely want raw terminal diffs—they need an auditable Excel file they can email or attach to a ticket. SnapKitLab generates a structured 4-sheet .xlsx locally in one click:',
+            ],
+            bullets: [
+              'Summary: high-level KPIs (rows A/B, modified, only in A/B, duplicate counts, dirty cells cleaned, schema column changes).',
+              'Changes: cell-level audit trail listing key, row_in_a, row_in_b, column, value_in_a, value_in_b, and duplicate_flag.',
+              'Only_in_A & Only_in_B: complete original rows that are missing from the target sheet or newly added.',
+            ],
+          },
+        ],
+      },
+      zh: {
+        title: '告别 VLOOKUP 匹配失败：如何用纯本地工具搞定脏数据 Excel / CSV 对账查错',
+        summary:
+          '深度拆解财务与运营对账中最折磨人的 CHAR(160) 隐形空格、前导零文本/数字错位（"00482" vs 482）和重复主键漏算问题，并介绍纯本地 4-Sheet 审计报告导出流程。',
+        readTime: '6 分钟阅读',
+        publishedDate: '2026-12-16',
+        tag: 'Excel / 数据对账',
+        ctaLabel: '立即打开 Excel / CSV 脏数据对账工作台',
+        ctaDescription:
+          '支持单列/复合主键匹配、自动清洗 CHAR(160) 与前导零差异、重复主键标红及 4-Sheet 审计报告 .xlsx 导出，100% 本地浏览器运行。',
+        sections: [
+          {
+            heading: '为什么肉眼看着一模一样的单元格，VLOOKUP 却死活匹配不上？',
+            paragraphs: [
+              '做过 ERP、财务流水或仓库出货对账的人几乎都遇到过这种崩溃瞬间：两张表里的客户名和 SKU 肉眼看完全一样，用 Excel 的 VLOOKUP / XLOOKUP 却满屏 #N/A。',
+              '真实业务里，90% 的“假差异”都源于以下三个肉眼不可见的脏数据陷阱：',
+            ],
+            bullets: [
+              '隐形 CHAR(160) 不换行空格与零宽字符：从网页后台或 PDF 复制进 Excel 的文字常带 Unicode \\u00A0，Excel 自带的 TRIM() 函数根本清不掉它！',
+              '前导零文本 vs 数值错位：系统 A 导出的商品编号是文本 "00482"，系统 B 被 Excel 静默吞零成了数字 482（或出现 "12,50" 与 12.5 的小数格式差异）。',
+              '重复主键被悄悄覆盖：VLOOKUP 默认只匹配第一条，订单表里如果重复录入了同一单号，公式根本不会报警。',
+            ],
+          },
+          {
+            heading: '单列 / 复合主键对齐与防吞行重复预警',
+            paragraphs: [
+              '只要两份表的排序不同或中间插删了一行，按行号死比就会整张表错位。可靠的对账必须基于业务主键（如 order_id、sku，或由「门店 + 单号」组成的复合主键）。',
+              'SnapKitLab 在按主键对齐的同时，会完整保留每张表中的全部重复记录，在界面高亮 DUP 标签，并保留每一行在表 A 与表 B 中的原始行号，杜绝静默吞行。',
+            ],
+            code: {
+              label: '脏数据容错清洗实测示例',
+              content: `表 A (ERP):  order_id=ORD-1003 | sku="00482" | customer="Acme Corp\\u00A0 " | price="12.50"
+表 B (仓库): order_id=ORD-1003 | sku=482     | customer="Acme Corp"        | price="12,50"
+开启脏数据容错后：判定一致（自动净化 1 处 CHAR(160) 隐形空格，兼容 2 处前导零/数字格式差异）`,
+            },
+          },
+          {
+            heading: '一键导出 4-Sheet 审计报告 .xlsx（支持断网离线核对）',
+            paragraphs: [
+              '对账完成后，财务和运营同学通常需要一份可直接存档或发邮件的 Excel 审计底稿。点击「导出对账审计 .xlsx」即可在本地瞬间生成 4 个标准工作表：',
+            ],
+            bullets: [
+              'Summary：汇总两表行数、一致/修改/缺失/新增数、重复主键数、脏数据清洗数与表头增删列变化。',
+              'Changes：精确到单元格级的变更清单（主键、表A行号、表B行号、列名、原值、新值、重复标记）。',
+              'Only_in_A 与 Only_in_B：分别完整列出仅在基准表存在（缺失/删除）以及仅在目标表存在（新增）的原始整行数据。',
             ],
           },
         ],
