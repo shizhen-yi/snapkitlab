@@ -22,6 +22,7 @@ export type PageId =
   | 'guide-openai-batch-jsonl'
   | 'guide-openai-batch-status-zero'
   | 'guide-excel-csv-reconciliation'
+  | 'guide-diffchecker-local-excel-diff'
   | 'guide-bigint-snowflake-ids'
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'

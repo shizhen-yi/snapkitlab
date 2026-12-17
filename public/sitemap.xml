@@ -379,6 +379,24 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/prevent-excel-json-19-digit-id-precision-loss" />
   </url>
   <url>
+    <loc>https://snapkitlab.com/guides/diffchecker-excel-vs-local-key-based-reconciliation</loc>
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/diffchecker-excel-vs-local-key-based-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/guides/diffchecker-excel-vs-local-key-based-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/diffchecker-excel-vs-local-key-based-reconciliation" />
+  </url>
+  <url>
+    <loc>https://snapkitlab.com/zh/guides/diffchecker-excel-vs-local-key-based-reconciliation</loc>
+    <lastmod>2026-12-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://snapkitlab.com/guides/diffchecker-excel-vs-local-key-based-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://snapkitlab.com/zh/guides/diffchecker-excel-vs-local-key-based-reconciliation" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://snapkitlab.com/guides/diffchecker-excel-vs-local-key-based-reconciliation" />
+  </url>
+  <url>
     <loc>https://snapkitlab.com/about</loc>
     <lastmod>2026-12-17</lastmod>
     <changefreq>weekly</changefreq>

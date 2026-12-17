@@ -4,6 +4,7 @@ export type GuidePageId =
   | 'guide-openai-batch-jsonl'
   | 'guide-openai-batch-status-zero'
   | 'guide-excel-csv-reconciliation'
+  | 'guide-diffchecker-local-excel-diff'
   | 'guide-bigint-snowflake-ids'
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'
@@ -745,6 +746,137 @@ Excel 实际存储：  1234567890123450000   <-- 末 4 位永久变 0，不可�
               '词法级精准加引号：只给未加引号的 >15 位长整数补双引号，绝不误伤普通小数、已有字符串或 JSON 键名。',
               '原生 .xlsx 文本单元格：导出后 Excel / WPS 双击直接完整展示 19 位数字，拒绝 E+18。',
               '对账引擎同样防碰撞：在 Excel / CSV 脏数据对账工作台中，超过 15 位的整数采用字符串级精确比对，绝不会把 1234567890123456789 和 1234567890123456788 误判成同一个单号。',
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'guide-diffchecker-local-excel-diff',
+    relatedToolId: 'excel-csv-diff',
+    secondaryToolId: 'json-to-excel',
+    copy: {
+      en: {
+        title: 'Diffchecker Excel vs Local Key-Based Reconciliation: Choosing a Safe Spreadsheet Diff Tool',
+        summary:
+          'An objective technical comparison of cloud Excel comparators (Diffchecker), cell-coordinate browser tools (WorkbookDiff), paid desktop apps (xlCompare), and MIT open-source browser key-based reconciliation.',
+        readTime: '6 min read',
+        publishedDate: '2026-12-17',
+        tag: 'Excel Diff / Privacy & Comparison',
+        ctaLabel: 'Open Free Offline Excel / CSV Key Diff',
+        ctaDescription:
+          'Compare two .xlsx, .csv, or .tsv files 100% locally in browser memory (offline PWA) by single or composite primary key, clean CHAR(160) & leading zeros, and export a 4-sheet .xlsx audit report at $0.',
+        sections: [
+          {
+            heading: 'Four Very Different Ways to Compare Two Spreadsheets',
+            paragraphs: [
+              'When an analyst, accountant, or e-commerce operator searches for "compare two Excel files online", the top results look deceptively similar—but they solve completely different engineering problems and carry dramatically different privacy guarantees.',
+              'Cloud web tools like Diffchecker offer polished visual side-by-side diffs (and great formula/PDF/image diffing in their paid Desktop Pro app), while local coordinate tools like WorkbookDiff run cleanly in the browser to compare matching cell coordinates (A1 vs A1) and Excel formulas. Paid desktop software like xlCompare handles massive Windows workbooks and VBA macros offline. Understanding where each model shines—and where it breaks—prevents costly data leaks and false reconciliation alerts.',
+            ],
+            code: {
+              label: 'Objective Feature & Privacy Comparison Matrix (2026)',
+              content: `Dimension                  | Cloud Web (Diffchecker Free) | Local Coord (WorkbookDiff) | Desktop (xlCompare) | SnapKitLab (MIT Web/PWA)
+---------------------------+------------------------------+----------------------------+---------------------+-------------------------
+Data stays on device?      | No (local = $15/mo Pro app)  | Yes (browser local)        | Yes (Windows app)   | Yes (100% local + PWA)
+Free report export (.xlsx) | Restricted on free web tier  | Basic CSV export           | Paid license ($100+)| Free 4-sheet .xlsx + CSV
+Out-of-order key matching  | Row/cell-oriented            | Cell coordinate (A1 vs A1) | Key/sheet rules     | Single & Composite Keys
+CHAR(160) NBSP cleanup     | Limited monthly free filters | No                         | Partial             | Built-in + count report
+Leading-zero & 19-digit ID | General text/number diff     | Raw Excel value            | General             | Toggleable + BigInt safe
+Mac / Linux / No-Install   | Web yes (Pro Desktop paid)   | Yes                        | Windows-focused     | Yes (zero install, $0)`,
+            },
+          },
+          {
+            heading: '1. The NDA & Privacy Gap: Why "Free Web" Often Means Cloud Upload',
+            paragraphs: [
+              'The single biggest surprise for finance, HR, legal, and e-commerce teams is discovering that many popular "free online Excel compare" websites transmit uploaded files to remote servers. For example, Diffchecker explicitly ties its strict "files never leave your device" guarantee to its paid Desktop, Legal, and Enterprise tiers ($15/month+ Pro)—not its free browser uploader, which also enforces monthly caps on advanced filters and restricts spreadsheet report exports.',
+              'If your workbook contains customer PII, vendor pricing, payroll, or unreleased financial figures, uploading it to an opaque server violates corporate security policies. A 100% client-side, MIT open-source PWA parses spreadsheets strictly inside local browser memory (SheetJS + Web Workers). You can verify zero file upload yourself in Chrome DevTools (F12 → Network tab) or simply turn off Wi-Fi after loading the page.',
+            ],
+            bullets: [
+              'Zero server upload: verify directly in the F12 Network panel—no file payload ever leaves your browser.',
+              'True offline PWA mode: once cached, open /excel-csv-diff completely disconnected from the internet.',
+              'No account wall, no 5-uses/month filter cap, and free 4-sheet .xlsx + UTF-8 BOM CSV audit exports.',
+            ],
+          },
+          {
+            heading: '2. Cell Coordinates (A1 vs A1) vs Business-Key Reconciliation',
+            paragraphs: [
+              'Pure cell-coordinate comparators (like WorkbookDiff) are fantastic when two versions of the same structured financial model share identical row order and you want to audit formula edits in cell C14. However, they fall apart on operational exports—like reconciling an ERP order list against a warehouse shipping sheet or a bank statement.',
+              'In operational exports, rows arrive in completely different orders, missing orders shift every row below them down by one index, and duplicate primary keys hide silently. Key-based reconciliation matches rows by business identity (single key like order_id, or composite key like warehouse_id + sku) regardless of row order, surfaces duplicate keys with explicit DUP badges, and separates Missing (Only in A), Added (Only in B), and Modified cells cleanly.',
+            ],
+          },
+          {
+            heading: '3. Real-World Dirty Data Traps (and When to Keep Strict Matching)',
+            paragraphs: [
+              'Real spreadsheets exported from ERPs, web admins, and WPS Office are rarely clean. Even when key-based matching is used, three subtle formatting traps trigger hundreds of false mismatches: invisible CHAR(160) non-breaking spaces copied from HTML pages, leading-zero mismatches ("00482" vs 482) or European decimal commas ("12,50" vs 12.5), and 19-digit Snowflake/order IDs colliding under 64-bit float rounding.',
+              'SnapKitLab cleans CHAR(160) & zero-width spaces automatically, preserves >15-digit integers using string-exact BigInt comparison so 1234567890123456789 never collides with 1234567890123456788, and gives you an explicit toggle for numeric/leading-zero normalization—so if "00482" and "482" represent two distinct SKUs in your catalog, simply switch off numeric normalization for strict string matching.',
+            ],
+            bullets: [
+              'Choose Diffchecker Pro Desktop or xlCompare if you primarily audit complex Excel VBA macros, live cell formulas, or multi-tab financial model layouts.',
+              'Choose WorkbookDiff if you want a quick free browser check of cell-coordinate formula changes on unshifted .xlsx workbooks.',
+              'Choose SnapKitLab Excel/CSV Diff if you reconcile operational, finance, ERP, or e-commerce tables by business key, deal with dirty spaces/leading zeros/19-digit IDs, need zero-upload offline privacy on Windows or Mac, and want a free 4-sheet Excel audit report.',
+            ],
+          },
+        ],
+      },
+      zh: {
+        title: 'Diffchecker Excel 与坐标对比工具 vs 纯本地业务主键对账：财务/电商敏感表格怎么选？',
+        summary:
+          '客观拆解云端 Excel 对比（Diffchecker）、本地单元格坐标对比（WorkbookDiff）、买断制桌面软件（xlCompare）与纯前端离线 PWA 主键脏数据对账的底层差异、隐私边界与适用场景。',
+        readTime: '6 分钟阅读',
+        publishedDate: '2026-12-17',
+        tag: 'Excel 对账选型 / 隐私安全',
+        ctaLabel: '打开免费离线 Excel / CSV 主键对账台',
+        ctaDescription:
+          '100% 浏览器本地离线运行（支持断网 PWA），按单列/联合业务主键乱序对账，自动清洗 CHAR(160) 隐形空格与 19 位订单号保真，免费导出 4-Sheet 审计报告 .xlsx。',
+        sections: [
+          {
+            heading: '同样叫“Excel 表格对比”，底层其实是 4 类完全不同的工具',
+            paragraphs: [
+              '财务、电商运营或数据分析师去搜“在线对比两个 Excel 表格”时，排在前面的工具看起来都很像，但底层原理和隐私安全天差地别。',
+              '以 Diffchecker 为代表的云端工具视觉体验很好（付费 Pro 桌面版在公式/PDF/图片对比上很强）；以 WorkbookDiff 为代表的本地坐标工具能在浏览器里直接按单元格坐标（A1 对 A1）核对数值和公式；xlCompare 等传统桌面软件则擅长处理 Windows 下带 VBA 宏的超大表格。搞清它们的边界，才能既不泄露公司敏感数据，又不被满屏假差异折磨。',
+            ],
+            code: {
+              label: '4 类主流 Excel / CSV 对比方案客观对比（2026）',
+              content: `对比维度               | 云端免费版 (Diffchecker) | 本地坐标型 (WorkbookDiff) | 桌面软件 (xlCompare) | SnapKitLab (MIT 离线 PWA)
+-----------------------+--------------------------+---------------------------+----------------------+--------------------------
+文件是否留在本地？     | 否（本地需 $15/月 Pro）  | 是（纯浏览器本地）        | 是（Windows 客户端） | 是（100% 本地 + 断网 PWA）
+免费导出审计报告 .xlsx | 免费网页版限制导出       | 仅基础 CSV                | 需买断授权 ($100+)   | 免费导出 4-Sheet .xlsx/CSV
+乱序按业务主键对账     | 偏行/单元格视觉对比      | 仅按坐标 (A1 对 A1)       | 支持规则配置         | 原生单列 / 多列联合主键
+CHAR(160) 隐形空格清洗 | 免费版每月限次过滤       | 不支持                    | 部分支持             | 内置自动净化并统计清洗数
+前导零与 19 位订单保真 | 常规对比                 | 按原值对比                | 常规对比             | 可控开关 + 19 位防精度碰撞
+Mac / Windows 免安装   | 网页免费（本地版付费）   | 支持                      | 偏重 Windows 生态    | 全平台免安装、$0 免费`,
+            },
+          },
+          {
+            heading: '1. 隐私与合规分水岭：为什么很多“免费网页版”其实要上传云端？',
+            paragraphs: [
+              '财务、人事、采购和电商团队踩过最大的坑，就是把含客户手机号、成本价、工资表或未公开财报的 Excel 传给了某个“免费在线对比网站”。像 Diffchecker 官方就明确写着，“文件永不离开本机”仅适用于付费桌面版/企业版（$15/月起），而免费网页版不仅要上传云端，还对忽略空格、规范日期、导出差异报告设有每月次数限制。',
+              '如果表格涉及 NDA 保密协议或企业内控，最稳妥的方式是使用 100% 纯前端运行、且代码以 MIT 协议完全开源的工具：所有解析与比对都在本机浏览器内存（SheetJS + Web Worker）内完成。你可以直接按 F12 打开 Network 面板核实零文件上传，甚至在页面加载完后直接拔掉网线/关掉 Wi-Fi（离线 PWA）继续核对敏感表格。',
+            ],
+            bullets: [
+              '零上传可自证：F12 Network 面板全程无任何业务数据外发，MIT 源码公开可审计。',
+              '真正断网可用：首次打开后即写入浏览器离线缓存，涉密财务账单可彻底断网对账。',
+              '零付费墙：没有“每月限 5 次过滤”套路，免费无限次导出 4 表审计报告 .xlsx 与 UTF-8 BOM CSV。',
+            ],
+          },
+          {
+            heading: '2. “单元格坐标对比（A1 对 A1）” vs “业务主键乱序对账”的本质区别',
+            paragraphs: [
+              '按单元格坐标比对的工具（例如 WorkbookDiff）非常适合核对同一份结构化财务模型改了哪几个公式——前提是两张表的行顺序没有被打乱。',
+              '但只要碰到真实业务对账（ERP 导出表 vs 仓库发货表、平台结算单 vs 财务流水），两张表几乎不可能行号对齐：只要中间少了一笔订单，后面几千行就会全错位，坐标比对瞬间满屏爆红。业务主键对账则完全无视行顺序，直接按订单号或「仓库 + SKU」联合主键精准配对，同时标出重复主键（DUP 告警），把「仅表 A 缺失」「仅表 B 新增」「同单号数值篡改」清清楚楚拆开。',
+            ],
+          },
+          {
+            heading: '3. 脏数据深坑与“严格 SKU 比对”开关建议',
+            paragraphs: [
+              '就算换成了主键对账，ERP 和网页后台导出的表格依然藏着三大隐形杀手：肉眼看不见的网页不换行空格 CHAR(160)、文本与数字前导零错位（"00482" vs 482）或欧式小数逗号（"12,50" vs 12.5），以及 19 位雪花订单号在浮点解析下的末位碰撞。',
+              'SnapKitLab 默认自动净化 CHAR(160) 与零宽空格，对超过 15 位的订单号强制走字符串精确比对（杜绝 1234567890123456789 与 1234567890123456788 误判相等）；同时把「前导零/数字格式兼容」做成了显式开关——如果你的业务里 "00482" 和 "482" 代表两个不同的商品 SKU，一键关闭该开关即可切回严格字符串比对，绝不误匹配。',
+            ],
+            bullets: [
+              '需要核对复杂 VBA 宏、跨表复杂公式链路：优先选 xlCompare 或 Diffchecker 付费桌面版。',
+              '需要快速免费检查同一版 .xlsx 未错行时的单元格公式改动：WorkbookDiff 很轻便。',
+              '需要按订单号/联合主键乱序对账、清理 CHAR(160)/前导零/19 位订单号、跨 Windows/Mac 断网离线免费导出 4 表审计底稿：直接使用 SnapKitLab 脏数据对账工作台。',
             ],
           },
         ],

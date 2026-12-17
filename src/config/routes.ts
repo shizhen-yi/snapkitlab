@@ -1693,6 +1693,44 @@ export const PAGES: PageDefinition[] = [
     },
   },
   {
+    id: 'guide-diffchecker-local-excel-diff',
+    slug: 'guides/diffchecker-excel-vs-local-key-based-reconciliation',
+    category: 'guides',
+    isTool: false,
+    priority: '0.85',
+    copy: {
+      en: {
+        title: 'Diffchecker Excel & Coordinate Diff vs Local Key-Based Spreadsheet Reconciliation (Free, Zero-Upload) | SnapKitLab',
+        description:
+          'An objective technical comparison of cloud Excel diff tools (Diffchecker), cell-coordinate local tools (WorkbookDiff), desktop software (xlCompare), and MIT open-source key-based dirty-data reconciliation in the browser.',
+        keywords:
+          'Diffchecker Excel alternative free, compare Excel files locally no upload, offline Excel diff tool Mac Windows, WorkbookDiff vs key reconciliation, compare CSV by primary key online free',
+        h1: 'Diffchecker Excel vs Local Key-Based Reconciliation: Choosing a Safe Spreadsheet Diff Tool',
+        heroSubtitle:
+          'Why cloud uploads, monthly free-tier caps, and cell-coordinate matching break on real ERP, finance, and e-commerce spreadsheets—and when to use local primary-key reconciliation instead.',
+        navLabel: 'Diffchecker vs Local Excel Diff',
+        cardSummary: 'Objective breakdown of cloud Excel diff, coordinate diff, and free offline key-based reconciliation.',
+        useCaseTitle: 'Guide',
+        highlights: [],
+        faqs: [],
+      },
+      zh: {
+        title: 'Diffchecker Excel 与单元格坐标对比 vs 纯本地主键表格对账（免费零上传替代方案） | SnapKitLab',
+        description:
+          '客观对比云端 Excel 对比工具（Diffchecker）、本地单元格坐标对比工具（WorkbookDiff）、桌面买断软件（xlCompare）与纯前端离线 PWA 业务主键脏数据对账的核心差异与适用场景。',
+        keywords:
+          'Diffchecker Excel 免费替代, Excel在线对比不上传隐私, 离线Excel表格对比Mac Windows, 两张Excel按订单号对账, 免费导出Excel差异审计报告',
+        h1: 'Diffchecker Excel 与坐标对比工具 vs 纯本地业务主键对账：财务/电商敏感表格怎么选？',
+        heroSubtitle: '客观拆解云端上传合规风险、免费版次数/导出限制、以及“按坐标硬比”与“按主键乱序对账”的本质区别。',
+        navLabel: 'Excel 对比工具深度选型',
+        cardSummary: '客观对比云端对比、坐标对比与免费离线主键对账，帮财务与电商避坑。',
+        useCaseTitle: '实战指南',
+        highlights: [],
+        faqs: [],
+      },
+    },
+  },
+  {
     id: 'about',
     slug: 'about',
     category: 'legal',
@@ -1917,7 +1955,9 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       publisher: orgEntity,
     });
   } else if (page.category === 'guides' && pageId !== 'guides') {
-    const isDec17Guide = pageId === 'guide-bigint-snowflake-ids';
+    const isDec17Guide =
+      pageId === 'guide-bigint-snowflake-ids' ||
+      pageId === 'guide-diffchecker-local-excel-diff';
     const isNewV12Guide =
       pageId === 'guide-openai-batch-status-zero' ||
       pageId === 'guide-excel-csv-reconciliation';
