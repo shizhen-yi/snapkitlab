@@ -22,7 +22,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-indigo.svg" />
   <img alt="100% Client-Side & Offline PWA" src="https://img.shields.io/badge/Privacy-100%25%20Client--Side%20%2B%20Offline%20PWA-10b981.svg" />
-  <img alt="Tests" src="https://img.shields.io/badge/Tests-49%20Suites%20%2B%2010%2C200%2B%20Fuzz-blue.svg" />
+  <img alt="Tests" src="https://img.shields.io/badge/Tests-64%20Suites%20%2B%2010%2C200%2B%20Fuzz-blue.svg" />
   <img alt="React 19 + TypeScript" src="https://img.shields.io/badge/Stack-React%2019%20%2B%20Vite%208%20%2B%20TS-slate.svg" />
 </p>
 
@@ -66,7 +66,7 @@ Most online JSON/YAML/Excel converters either upload your proprietary configs an
   - **Local-calendar Excel date formatting**: Fixes SheetJS UTC timezone drift (`2026-12-14` stays `2026-12-14`, never shifts to `2026-12-13T16:00:00.000Z`).
   - **WPS `.xlsx` compatibility**: Automatically skips merged banner title rows, fills vertical/horizontal merged cells, and drops blank ghost rows and phantom `__EMPTY` columns.
   - **Excel 32,767-char cell limit guard**: Safely truncates oversized `.xlsx` cells to prevent corrupt workbooks while keeping `.csv` exports 100% untruncated.
-- **Battle-Tested**: 49 automated test suites including **10,200+ randomized fuzzing & stress tests** covering prototype-pollution keys (`__proto__`, `toString`, `valueOf`), circular YAML anchors, 200-level nesting, 19-digit Snowflake IDs, `status_code: 0` silent drops, and 2,000-row Excel/CSV reconciliation.
+- **Battle-Tested**: 64 automated test suites including **10,200+ randomized fuzzing & stress tests** covering prototype-pollution keys (`__proto__`, `toString`, `valueOf`), circular YAML anchors, 200-level nesting, 19-digit Snowflake IDs, `status_code: 0` silent drops, and 2,000-row Excel/CSV reconciliation.
 
 ## Quick Start (Local Development & Self-Hosting)
 
@@ -85,8 +85,11 @@ npm test
 # 4. Run linter (Oxlint)
 npm run lint
 
-# 5. Build production static bundle (48 prerendered EN/ZH SSG pages + sitemap.xml + PWA manifest/sw)
+# 5. Build production static bundle (50 prerendered EN/ZH SSG pages + sitemap.xml + PWA manifest/sw)
 npm run build
+
+# Or run the full CI release gate (tests + lint + production build)
+npm run ci:release
 ```
 
 Deploy the generated `dist/` folder to **Cloudflare Pages / Workers Static Assets**, **Vercel**, **Netlify**, **GitHub Pages**, or any static file server (Nginx / Caddy).

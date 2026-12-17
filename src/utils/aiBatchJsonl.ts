@@ -25,6 +25,7 @@ export interface BatchReconciliationSummary {
   duplicateRequestCount: number;
   duplicateResponseCount: number;
   statusConflictCount: number;
+  missingRequestIdCount?: number;
   retryableCount: number;
   requestError: ParseErrorInfo | null;
   errorFileError: ParseErrorInfo | null;
@@ -917,6 +918,7 @@ export function extractAiJsonlDataset(
 
 interface ParsedBatchRequest {
   customId: string;
+  hasExplicitId: boolean;
   requestModel: string | null;
   requestSystem: string | null;
   requestPrompt: string | null;
@@ -953,10 +955,9 @@ function extractBatchRequestMeta(
   lineNumber: number
 ): ParsedBatchRequest {
   const rawId = rec.custom_id ?? rec.key ?? rec.id;
-  const customId =
-    rawId !== undefined && rawId !== null && String(rawId).trim() !== ''
-      ? String(rawId)
-      : `(line-${lineNumber})`;
+  const hasExplicitId =
+    rawId !== undefined && rawId !== null && String(rawId).trim() !== '';
+  const customId = hasExplicitId ? String(rawId) : `(line-${lineNumber})`;
 
   // OpenAI Batch uses `body`, Anthropic Message Batches uses `params`, Gemini Batch uses `request`
   const payload = isRecord(rec.body)
@@ -1036,6 +1037,7 @@ function extractBatchRequestMeta(
 
   return {
     customId,
+    hasExplicitId,
     requestModel,
     requestSystem: systemParts.length > 0 ? systemParts.join('\n---\n') : null,
     requestPrompt: promptParts.length > 0 ? promptParts.join('\n---\n') : null,
@@ -1350,6 +1352,8 @@ export function reconcileAiBatchDataset(
   let failedUniqueCount = 0;
   let statusConflictCount = 0;
   let missingCount = 0;
+  let missingRequestIdCount = 0;
+  const skippedRequestLines: SkippedJsonlLine[] = [...parsedReq.skippedLines];
 
   const buildRow = (
     customId: string,
@@ -1405,9 +1409,19 @@ export function reconcileAiBatchDataset(
     const isDupReq = (reqCountById.get(customId) ?? 0) > 1;
     const resList = responsesById.get(customId);
 
+    if (!req.hasExplicitId) {
+      missingRequestIdCount++;
+      skippedRequestLines.push({
+        line: req.lineNumber,
+        message: 'Missing custom_id / key — excluded from retry.jsonl',
+      });
+    }
+
     if (!resList || resList.length === 0) {
       missingCount++;
-      retryLines.push(req.rawLine);
+      if (req.hasExplicitId) {
+        retryLines.push(req.rawLine);
+      }
       joinedRows.push(
         buildRow(
           customId,
@@ -1443,7 +1457,9 @@ export function reconcileAiBatchDataset(
       succeededCount++;
     } else {
       failedUniqueCount++;
-      retryLines.push(req.rawLine);
+      if (req.hasExplicitId) {
+        retryLines.push(req.rawLine);
+      }
     }
 
     for (const res of resList) {
@@ -1503,10 +1519,11 @@ export function reconcileAiBatchDataset(
         duplicateRequestCount,
         duplicateResponseCount,
         statusConflictCount,
+        missingRequestIdCount,
         retryableCount: retryLines.length,
         requestError: null,
         errorFileError: null,
-        skippedRequestLines: parsedReq.skippedLines,
+        skippedRequestLines,
       },
     },
     retryJsonl: retryLines.join('\n'),

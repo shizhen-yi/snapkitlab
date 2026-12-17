@@ -64,4 +64,8 @@ export interface ParsedWorkbook {
   fileName: string;
   fileSize: number;
   sheets: ParsedWorkbookSheet[];
+  quoteWarning?: {
+    hasUnclosedQuote: boolean;
+    firstMalformedLine: number | null;
+  } | null;
 }

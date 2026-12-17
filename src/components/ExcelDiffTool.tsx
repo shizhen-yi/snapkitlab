@@ -53,6 +53,7 @@ interface SideSourceState {
   workbook: ParsedWorkbook | null;
   selectedSheet: string;
   label: string;
+  error?: string | null;
 }
 
 function createInitialSide(csvText: string, label: string): SideSourceState {
@@ -63,6 +64,7 @@ function createInitialSide(csvText: string, label: string): SideSourceState {
     workbook: wb,
     selectedSheet: wb.sheets[0]?.name ?? '',
     label,
+    error: null,
   };
 }
 
@@ -108,20 +110,29 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
   );
   const [includeAddedRemovedColumns, setIncludeAddedRemovedColumns] = useState<boolean>(false);
 
-  const quoteWarningA = useMemo(
-    () =>
-      sideA.mode === 'paste' && sideA.pasteText.trim()
-        ? detectMalformedCsvQuotes(sideA.pasteText)
-        : { hasUnclosedQuote: false, firstMalformedLine: null },
-    [sideA.mode, sideA.pasteText]
-  );
-  const quoteWarningB = useMemo(
-    () =>
-      sideB.mode === 'paste' && sideB.pasteText.trim()
-        ? detectMalformedCsvQuotes(sideB.pasteText)
-        : { hasUnclosedQuote: false, firstMalformedLine: null },
-    [sideB.mode, sideB.pasteText]
-  );
+  const quoteWarningA = useMemo(() => {
+    if (sideA.mode === 'paste' && sideA.pasteText.trim()) {
+      return detectMalformedCsvQuotes(sideA.pasteText);
+    }
+    return (
+      sideA.workbook?.quoteWarning ?? {
+        hasUnclosedQuote: false,
+        firstMalformedLine: null,
+      }
+    );
+  }, [sideA.mode, sideA.pasteText, sideA.workbook]);
+
+  const quoteWarningB = useMemo(() => {
+    if (sideB.mode === 'paste' && sideB.pasteText.trim()) {
+      return detectMalformedCsvQuotes(sideB.pasteText);
+    }
+    return (
+      sideB.workbook?.quoteWarning ?? {
+        hasUnclosedQuote: false,
+        firstMalformedLine: null,
+      }
+    );
+  }, [sideB.mode, sideB.pasteText, sideB.workbook]);
 
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -159,9 +170,14 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
     ]
   );
 
+  const hasSideLoadError = Boolean(sideA.error || sideB.error);
+
   const diffResult = useMemo(
-    () => diffTables(tableA, tableB, diffOptions),
-    [tableA, tableB, diffOptions]
+    () =>
+      hasSideLoadError
+        ? diffTables({ columns: [], rows: [] }, { columns: [], rows: [] }, diffOptions)
+        : diffTables(tableA, tableB, diffOptions),
+    [hasSideLoadError, tableA, tableB, diffOptions]
   );
 
   const filteredRows = useMemo(() => {
@@ -206,14 +222,30 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
   }, [filteredRows, safePage, pageSize]);
 
   const handleUploadFile = async (side: 'a' | 'b', file: File) => {
+    const setSideError = (msg: string) => {
+      const failedState: SideSourceState = {
+        mode: 'file',
+        pasteText: '',
+        workbook: null,
+        selectedSheet: '',
+        label: file.name,
+        error: msg,
+      };
+      if (side === 'a') setSideA(failedState);
+      else setSideB(failedState);
+      setCustomKeyColumns(null);
+      setPage(1);
+      onToast(msg, 'error');
+    };
+
     if (!/\.(xlsx|xls|csv|tsv)$/i.test(file.name)) {
-      onToast(t.toastInvalidSpreadsheetExt, 'error');
+      setSideError(t.toastInvalidSpreadsheetExt);
       return;
     }
     try {
       const parsed = await parseWorkbookFile(file);
       if (parsed.sheets.length === 0) {
-        onToast(t.toastNoValidSheets, 'error');
+        setSideError(t.toastNoValidSheets);
         return;
       }
       const nextState: SideSourceState = {
@@ -222,6 +254,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
         workbook: parsed,
         selectedSheet: parsed.sheets[0].name,
         label: file.name,
+        error: null,
       };
       if (side === 'a') setSideA(nextState);
       else setSideB(nextState);
@@ -229,9 +262,8 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
       setPage(1);
       onToast(t.toastParsedWorkbook(parsed.fileName, parsed.sheets.length), 'info');
     } catch (err) {
-      onToast(
-        t.toastParseWorkbookFailed(err instanceof Error ? err.message : undefined),
-        'error'
+      setSideError(
+        t.toastParseWorkbookFailed(err instanceof Error ? err.message : undefined)
       );
     }
   };
@@ -245,6 +277,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
       workbook: wb,
       selectedSheet: wb?.sheets[0]?.name ?? '',
       label,
+      error: null,
     };
     if (side === 'a') setSideA(nextState);
     else setSideB(nextState);
@@ -288,6 +321,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
       workbook: null,
       selectedSheet: '',
       label: '',
+      error: null,
     };
     setSideA(empty);
     setSideB(empty);
@@ -297,7 +331,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
   };
 
   const handleExportXlsx = () => {
-    if (diffResult.rows.length === 0) {
+    if (hasSideLoadError || diffResult.rows.length === 0) {
       onToast(t.toastNoTableData, 'error');
       return;
     }
@@ -311,7 +345,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
   };
 
   const handleExportCsv = () => {
-    if (diffResult.rows.length === 0) {
+    if (hasSideLoadError || diffResult.rows.length === 0) {
       onToast(t.toastNoTableData, 'error');
       return;
     }
@@ -544,6 +578,15 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
               )}
             </button>
           )}
+          {state.error && (
+            <div
+              role="alert"
+              className="mt-2 flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-700 dark:text-rose-300"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{state.error}</span>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -600,7 +643,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
           <button
             type="button"
             onClick={handleExportXlsx}
-            disabled={diffResult.rows.length === 0}
+            disabled={hasSideLoadError || diffResult.rows.length === 0}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-xs transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
@@ -610,7 +653,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={diffResult.rows.length === 0}
+            disabled={hasSideLoadError || diffResult.rows.length === 0}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.12]"
           >
             <Download className="h-3.5 w-3.5" />
@@ -736,7 +779,8 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
               <input
                 type="checkbox"
-                checked={includeAddedRemovedColumns}
+                checked={includeAddedRemovedColumns || sharedColumns.length === 0}
+                disabled={sharedColumns.length === 0}
                 onChange={(e) => {
                   setIncludeAddedRemovedColumns(e.target.checked);
                   setPage(1);
@@ -806,9 +850,19 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
           summary.addedColumns.length > 0 ||
           summary.removedColumns.length > 0 ||
           summary.emptyKeyRowCount > 0 ||
+          (sharedColumns.length === 0 && tableA.columns.length > 0 && tableB.columns.length > 0) ||
           quoteWarningA.hasUnclosedQuote ||
           quoteWarningB.hasUnclosedQuote) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-indigo-500/[0.04] px-3 py-1.5 font-mono text-[11px]">
+            {sharedColumns.length === 0 && tableA.columns.length > 0 && tableB.columns.length > 0 && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-sans text-xs font-semibold text-amber-800 dark:text-amber-300"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                {t.diffNoSharedColsBanner}
+              </span>
+            )}
             {summary.emptyKeyRowCount > 0 && (
               <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
                 <AlertTriangle className="h-3 w-3" />
@@ -853,7 +907,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 {t.diffStatRemovedCols(summary.removedColumns.join(', '))}
               </span>
             )}
-            {summary.extraColumnValueCount > 0 && !includeAddedRemovedColumns && (
+            {summary.extraColumnValueCount > 0 && !includeAddedRemovedColumns && sharedColumns.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -980,9 +1034,9 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 aria-label={t.perPage}
                 className="rounded border border-[var(--border-subtle)] bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-700 dark:bg-[#161a23] dark:text-slate-200"
               >
-                <option value={25}>25 / page</option>
-                <option value={50}>50 / page</option>
-                <option value={100}>100 / page</option>
+                <option value={25}>{t.perPageOption(25)}</option>
+                <option value={50}>{t.perPageOption(50)}</option>
+                <option value={100}>{t.perPageOption(100)}</option>
               </select>
             </div>
 
@@ -991,7 +1045,8 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage(1)}
-                aria-label="First page"
+                aria-label={t.firstPage}
+                title={t.firstPage}
                 className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-white text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white/[0.04] dark:text-slate-300"
               >
                 <ChevronsLeft className="h-3.5 w-3.5" />
@@ -1000,7 +1055,8 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
+                aria-label={t.prevPage}
+                title={t.prevPage}
                 className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-white text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white/[0.04] dark:text-slate-300"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
@@ -1012,7 +1068,8 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
+                aria-label={t.nextPage}
+                title={t.nextPage}
                 className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-white text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white/[0.04] dark:text-slate-300"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -1021,7 +1078,8 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage(totalPages)}
-                aria-label="Last page"
+                aria-label={t.lastPage}
+                title={t.lastPage}
                 className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-[var(--border-subtle)] bg-white text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white/[0.04] dark:text-slate-300"
               >
                 <ChevronsRight className="h-3.5 w-3.5" />

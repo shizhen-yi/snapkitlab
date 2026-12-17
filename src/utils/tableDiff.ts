@@ -84,8 +84,9 @@ export interface SimpleTableInput {
   rows: Record<string, unknown>[];
 }
 
-// Excel CHAR(160) non-breaking space, zero-width space/joiners, and inline BOM
-const DIRTY_INVISIBLE_REGEX = /[\u00A0\u200B-\u200D\uFEFF]/g;
+// Excel CHAR(160) non-breaking space vs zero-width invisible characters (ZWSP, ZWNJ, ZWJ, BOM)
+const NBSP_REGEX = /\u00A0/g;
+const ZERO_WIDTH_REGEX = /[\u200B-\u200D\uFEFF]/g;
 
 export const SAMPLE_DIFF_A_CSV = [
   'order_id,sku,customer,qty,unit_price,status',
@@ -143,7 +144,8 @@ function toExportPrimitive(val: unknown): string | number | boolean | null {
  * outer spaces while reporting whether the string actually contained dirty chars/padding.
  */
 export function cleanDirtyString(raw: string): { cleaned: string; wasDirty: boolean } {
-  const replaced = raw.replace(DIRTY_INVISIBLE_REGEX, ' ');
+  const withoutZeroWidth = raw.replace(ZERO_WIDTH_REGEX, '');
+  const replaced = withoutZeroWidth.replace(NBSP_REGEX, ' ');
   const trimmed = replaced.trim();
   return {
     cleaned: trimmed,
@@ -179,7 +181,7 @@ export function tryCanonicalNumericString(value: unknown): string | null {
   }
   if (typeof value !== 'string') return null;
 
-  const s = value.replace(DIRTY_INVISIBLE_REGEX, ' ').trim();
+  const s = value.replace(ZERO_WIDTH_REGEX, '').replace(NBSP_REGEX, ' ').trim();
   if (!s) return null;
 
   // Standard integer or decimal (arbitrary precision via pure string canonicalization)
@@ -471,7 +473,12 @@ export function diffTables(
   );
   const keyColSet = new Set(validKeyColumns);
   const baseCompareColumns = sharedColumns.filter((c) => !keyColSet.has(c));
-  const compareColumns = options.includeAddedRemovedColumns
+  // If Table A and Table B have ZERO shared columns at all, automatically include
+  // added/removed columns so completely unrelated tables never silently claim 0 diffs!
+  const effectiveIncludeExtra =
+    Boolean(options.includeAddedRemovedColumns) ||
+    (sharedColumns.length === 0 && (removedColumns.length > 0 || addedColumns.length > 0));
+  const compareColumns = effectiveIncludeExtra
     ? [...baseCompareColumns, ...removedColumns, ...addedColumns]
     : baseCompareColumns;
 

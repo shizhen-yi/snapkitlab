@@ -266,6 +266,11 @@ export interface Translations {
   diffEmptyKeyWarning: (n: number) => string;
   aiSummaryNeedsReview: (n: number) => string;
   batchSummaryStatusConflict: (n: number) => string;
+  // v1.2.2 QA closure additions
+  yamlNonJsonFloatWarning: (count: number) => string;
+  batchMissingRequestIdWarning: (count: number) => string;
+  perPageOption: (n: number) => string;
+  diffNoSharedColsBanner: string;
 }
 
 const en: Translations = {
@@ -548,6 +553,13 @@ const en: Translations = {
   diffEmptyKeyWarning: (n) => `${n} row(s) have empty Match Key values — double-check your selected key column.`,
   aiSummaryNeedsReview: (n) => `${n} needs review (truncated/filtered/refusal)`,
   batchSummaryStatusConflict: (n) => `${n} status conflict`,
+  yamlNonJsonFloatWarning: (count) =>
+    `Detected ${count} YAML special float value(s) (.inf / -.inf / .nan), mapped to JSON null per RFC 8259.`,
+  batchMissingRequestIdWarning: (count) =>
+    `${count} request line(s) missing custom_id — excluded from retry.jsonl`,
+  perPageOption: (n) => `${n} / page`,
+  diffNoSharedColsBanner:
+    'Table A and Table B share zero column names — automatically comparing added/removed columns so unrelated tables are not marked unchanged.',
 };
 
 const zh: Translations = {
@@ -826,6 +838,13 @@ const zh: Translations = {
   diffEmptyKeyWarning: (n) => `当前主键列有 ${n} 行空值，请核对主键选择是否正确。`,
   aiSummaryNeedsReview: (n) => `${n} 条待复核（截断/拦截/拒答）`,
   batchSummaryStatusConflict: (n) => `${n} 条状态冲突`,
+  yamlNonJsonFloatWarning: (count) =>
+    `检测到 ${count} 处 YAML 特殊浮点值（.inf / -.inf / .nan），按 JSON 规范已映射为 null。`,
+  batchMissingRequestIdWarning: (count) =>
+    `${count} 条请求缺少 custom_id，已自动从重试 .jsonl 排除`,
+  perPageOption: (n) => `${n} 条/页`,
+  diffNoSharedColsBanner:
+    '表 A 与表 B 无任何公共列名，已自动纳入新增/删除列比对，防止不相关表格被误判为「一致」。',
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = { en, zh };

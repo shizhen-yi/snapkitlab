@@ -212,6 +212,108 @@ export function stringifyUnsafePrecisionNumbers(jsonText: string): {
   return quoteJsonUnsafeNumbers(jsonText, true);
 }
 
+/**
+ * Replaces unsafe >15-digit integers and >15-significant-digit decimals in raw JSON
+ * text with unique quoted sentinel strings so JSON.parse + JSON.stringify can format
+ * or reshape JSON / JSONL without losing precision on numeric literals.
+ */
+export function preserveUnsafeJsonNumbers(jsonText: string): {
+  sentinelized: string;
+  tokens: string[];
+  prefix: string;
+} {
+  if (!jsonText || jsonText.length < 16) {
+    return { sentinelized: jsonText, tokens: [], prefix: '' };
+  }
+
+  let prefix = '__SKL_RAW_NUM_';
+  while (jsonText.includes(prefix)) {
+    prefix += 'X_';
+  }
+
+  const parts: string[] = [];
+  const tokens: string[] = [];
+  let lastFlush = 0;
+  const len = jsonText.length;
+  let i = 0;
+
+  while (i < len) {
+    const ch = jsonText[i];
+
+    if (ch === '"') {
+      i++;
+      while (i < len) {
+        if (jsonText[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (jsonText[i] === '"') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === '-' || (ch >= '0' && ch <= '9')) {
+      const start = i;
+      if (ch === '-') i++;
+      while (i < len && jsonText[i] >= '0' && jsonText[i] <= '9') i++;
+
+      let hasExponent = false;
+      if (i < len && jsonText[i] === '.') {
+        i++;
+        while (i < len && jsonText[i] >= '0' && jsonText[i] <= '9') i++;
+      }
+      if (i < len && (jsonText[i] === 'e' || jsonText[i] === 'E')) {
+        hasExponent = true;
+        while (i < len && /[0-9eE.+-]/.test(jsonText[i])) i++;
+      }
+
+      if (hasExponent) continue;
+
+      const token = jsonText.slice(start, i);
+      if (isUnsafePrecisionToken(token, true)) {
+        const idx = tokens.length;
+        tokens.push(token);
+        parts.push(jsonText.slice(lastFlush, start), `"${prefix}${idx}__"`);
+        lastFlush = i;
+      }
+      continue;
+    }
+
+    i++;
+  }
+
+  if (tokens.length === 0) {
+    return { sentinelized: jsonText, tokens: [], prefix: '' };
+  }
+
+  parts.push(jsonText.slice(lastFlush));
+  return { sentinelized: parts.join(''), tokens, prefix };
+}
+
+/**
+ * Restores quoted sentinel tokens emitted by `preserveUnsafeJsonNumbers` back to
+ * their exact original unquoted JSON numeric literals.
+ */
+export function restorePreservedJsonNumbers(
+  serialized: string,
+  tokens: string[],
+  prefix: string
+): string {
+  if (tokens.length === 0 || !prefix) return serialized;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`"${escapedPrefix}(\\d+)__"`, 'g');
+  return serialized.replace(re, (fullMatch, idxStr: string) => {
+    const idx = Number(idxStr);
+    return Number.isInteger(idx) && idx >= 0 && idx < tokens.length
+      ? tokens[idx]
+      : fullMatch;
+  });
+}
+
 // Matches a YAML mapping value (`key: 1234567890123456789`) or sequence item (`- 1234567890123456789`)
 // with an unquoted numeric scalar and optional trailing inline comment.
 const YAML_SCALAR_LINE_RE =

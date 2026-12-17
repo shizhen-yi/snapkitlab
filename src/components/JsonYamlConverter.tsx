@@ -75,11 +75,13 @@ export function JsonYamlConverter({
   // Diagnostics
   const [jsonError, setJsonError] = useState<ParseErrorInfo | null>(null);
   const [yamlError, setYamlError] = useState<ParseErrorInfo | null>(null);
+  const [yamlNonJsonFloatCount, setYamlNonJsonFloatCount] = useState<number>(0);
   const [dragTarget, setDragTarget] = useState<'json' | 'yaml' | null>(null);
 
   const runJsonToYaml = useCallback(
     (sourceJson: string, overrides?: Partial<JsonToYamlOptions>) => {
       setYamlError(null);
+      setYamlNonJsonFloatCount(0);
       const result = convertJsonToYaml(sourceJson, {
         indent: overrides?.indent ?? yamlIndent,
         forceQuotes: overrides?.forceQuotes ?? forceQuotes,
@@ -105,9 +107,11 @@ export function JsonYamlConverter({
       });
       if (result.error) {
         setYamlError(result.error);
+        setYamlNonJsonFloatCount(0);
         return false;
       }
       setYamlError(null);
+      setYamlNonJsonFloatCount(result.nonJsonFloatCount ?? 0);
       setJsonText(result.output);
       return true;
     },
@@ -367,6 +371,7 @@ export function JsonYamlConverter({
               setYamlText('');
               setJsonError(null);
               setYamlError(null);
+              setYamlNonJsonFloatCount(0);
             }}
             onToast={onToast}
             extraActions={
@@ -652,6 +657,7 @@ export function JsonYamlConverter({
               setJsonText('');
               setJsonError(null);
               setYamlError(null);
+              setYamlNonJsonFloatCount(0);
             }}
             onToast={onToast}
           />
@@ -679,6 +685,15 @@ export function JsonYamlConverter({
               >
                 {t.protectLongIdsBtn}
               </button>
+            </div>
+          )}
+          {activeDirection === 'yaml-to-json' && !yamlError && yamlNonJsonFloatCount > 0 && (
+            <div
+              role="status"
+              className="flex items-center gap-1.5 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.yamlNonJsonFloatWarning(yamlNonJsonFloatCount)}</span>
             </div>
           )}
         </section>

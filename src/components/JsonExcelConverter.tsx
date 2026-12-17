@@ -183,6 +183,7 @@ export function JsonExcelConverter({
   const [excelInputSource, setExcelInputSource] = useState<'file' | 'paste'>('file');
   const [pastedDelimitedText, setPastedDelimitedText] = useState<string>('');
   const [workbook, setWorkbook] = useState<ParsedWorkbook | null>(null);
+  const [workbookError, setWorkbookError] = useState<string | null>(null);
   const [selectedSheet, setSelectedSheet] = useState<string>('');
   const [excelPretty, setExcelPretty] = useState<boolean>(true);
   const [unflattenKeys, setUnflattenKeys] = useState<boolean>(false);
@@ -323,7 +324,11 @@ export function JsonExcelConverter({
   };
 
   const handleWorkbookUpload = async (file: File) => {
+    setWorkbookError(null);
     if (!/\.(xlsx|xls|csv|tsv)$/i.test(file.name)) {
+      setWorkbook(null);
+      setSelectedSheet('');
+      setWorkbookError(t.toastInvalidSpreadsheetExt);
       onToast(t.toastInvalidSpreadsheetExt, 'error');
       return;
     }
@@ -331,17 +336,22 @@ export function JsonExcelConverter({
     try {
       const parsed = await parseWorkbookFile(file);
       if (parsed.sheets.length === 0) {
+        setWorkbook(null);
+        setSelectedSheet('');
+        setWorkbookError(t.toastNoValidSheets);
         onToast(t.toastNoValidSheets, 'error');
         return;
       }
       setWorkbook(parsed);
       setSelectedSheet(parsed.sheets[0].name);
+      setWorkbookError(null);
       onToast(t.toastParsedWorkbook(parsed.fileName, parsed.sheets.length), 'info');
     } catch (err) {
-      onToast(
-        t.toastParseWorkbookFailed(err instanceof Error ? err.message : undefined),
-        'error'
-      );
+      const msg = t.toastParseWorkbookFailed(err instanceof Error ? err.message : undefined);
+      setWorkbook(null);
+      setSelectedSheet('');
+      setWorkbookError(msg);
+      onToast(msg, 'error');
     } finally {
       setIsParsingFile(false);
     }
@@ -891,6 +901,16 @@ export function JsonExcelConverter({
                   </div>
                 </div>
 
+                {workbookError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300"
+                  >
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{workbookError}</span>
+                  </div>
+                )}
+
                 {workbook ? (
                   <div className="flex flex-1 flex-col justify-between gap-4">
                     <div className="space-y-3.5">
@@ -912,6 +932,7 @@ export function JsonExcelConverter({
                           type="button"
                           onClick={() => {
                             setWorkbook(null);
+                            setWorkbookError(null);
                             setSelectedSheet('');
                           }}
                           className="cursor-pointer rounded p-1 text-slate-500 hover:bg-black/10 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
@@ -920,6 +941,25 @@ export function JsonExcelConverter({
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
+
+                      {workbook.quoteWarning?.hasUnclosedQuote && (
+                        <div
+                          role="status"
+                          className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+                        >
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {t.csvMalformedQuoteWarning(workbook.quoteWarning.firstMalformedLine)}
+                          </span>
+                        </div>
+                      )}
+
+                      {unflattenConflicts.length > 0 && (
+                        <div className="flex items-start gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-700 dark:text-indigo-300">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{t.unflattenConflictNotice(unflattenConflicts.join(', '))}</span>
+                        </div>
+                      )}
 
                       {/* Sheet Selector */}
                       <div className="space-y-1.5">

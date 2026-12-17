@@ -79,6 +79,160 @@ function offsetToLineColumn(text: string, offset: number): { line: number; colum
   };
 }
 
+/**
+ * Lightweight RFC-8259 JSON recursive-descent locator used when modern V8
+ * JSON.parse error messages omit "at position N" (e.g. Chrome 120+ / Node 20+).
+ * Returns the exact 0-based character offset of the first syntax violation.
+ */
+function findJsonSyntaxErrorOffset(text: string): number | null {
+  const len = text.length;
+  let i = 0;
+
+  const skipWs = () => {
+    while (i < len) {
+      const c = text.charCodeAt(i);
+      if (c === 32 || c === 9 || c === 10 || c === 13) i++;
+      else break;
+    }
+  };
+
+  const parseString = (): number | null => {
+    if (text[i] !== '"') return i;
+    i++;
+    while (i < len) {
+      const c = text.charCodeAt(i);
+      if (c === 92) {
+        // backslash escape
+        if (i + 1 >= len) return i;
+        const esc = text[i + 1];
+        if (esc === 'u') {
+          if (i + 5 >= len || !/^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6))) {
+            return i;
+          }
+          i += 6;
+          continue;
+        }
+        if (!'"\\/bfnrt'.includes(esc)) return i + 1;
+        i += 2;
+        continue;
+      }
+      if (c === 34) {
+        i++;
+        return null;
+      }
+      if (c < 0x20) return i;
+      i++;
+    }
+    return len;
+  };
+
+  const parseNumber = (): number | null => {
+    const start = i;
+    if (text[i] === '-') i++;
+    if (i >= len) return start;
+    if (text[i] === '0') {
+      i++;
+      if (i < len && text[i] >= '0' && text[i] <= '9') return i;
+    } else if (text[i] >= '1' && text[i] <= '9') {
+      while (i < len && text[i] >= '0' && text[i] <= '9') i++;
+    } else {
+      return i;
+    }
+    if (i < len && text[i] === '.') {
+      i++;
+      if (i >= len || text[i] < '0' || text[i] > '9') return i;
+      while (i < len && text[i] >= '0' && text[i] <= '9') i++;
+    }
+    if (i < len && (text[i] === 'e' || text[i] === 'E')) {
+      i++;
+      if (i < len && (text[i] === '+' || text[i] === '-')) i++;
+      if (i >= len || text[i] < '0' || text[i] > '9') return i;
+      while (i < len && text[i] >= '0' && text[i] <= '9') i++;
+    }
+    return null;
+  };
+
+  const parseValue = (): number | null => {
+    skipWs();
+    if (i >= len) return len;
+    const ch = text[i];
+    if (ch === '"') return parseString();
+    if (ch === '{') {
+      i++;
+      skipWs();
+      if (i < len && text[i] === '}') {
+        i++;
+        return null;
+      }
+      while (i < len) {
+        skipWs();
+        if (text[i] !== '"') return i;
+        const kErr = parseString();
+        if (kErr !== null) return kErr;
+        skipWs();
+        if (text[i] !== ':') return i;
+        i++;
+        const vErr = parseValue();
+        if (vErr !== null) return vErr;
+        skipWs();
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (text[i] === '}') {
+          i++;
+          return null;
+        }
+        return i;
+      }
+      return len;
+    }
+    if (ch === '[') {
+      i++;
+      skipWs();
+      if (i < len && text[i] === ']') {
+        i++;
+        return null;
+      }
+      while (i < len) {
+        const vErr = parseValue();
+        if (vErr !== null) return vErr;
+        skipWs();
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (text[i] === ']') {
+          i++;
+          return null;
+        }
+        return i;
+      }
+      return len;
+    }
+    if (ch === '-' || (ch >= '0' && ch <= '9')) return parseNumber();
+    if (text.startsWith('true', i)) {
+      i += 4;
+      return null;
+    }
+    if (text.startsWith('false', i)) {
+      i += 5;
+      return null;
+    }
+    if (text.startsWith('null', i)) {
+      i += 4;
+      return null;
+    }
+    return i;
+  };
+
+  const errOff = parseValue();
+  if (errOff !== null) return errOff;
+  skipWs();
+  if (i < len) return i;
+  return null;
+}
+
 export function extractJsonError(text: string, error: unknown): ParseErrorInfo {
   const rawMessage = error instanceof Error ? error.message : String(error);
 
@@ -97,6 +251,17 @@ export function extractJsonError(text: string, error: unknown): ParseErrorInfo {
   if (posMatch) {
     const pos = Number(posMatch[1]);
     const loc = offsetToLineColumn(text, pos);
+    return {
+      message: rawMessage,
+      line: loc.line,
+      column: loc.column,
+    };
+  }
+
+  // Locate exact token offset via lightweight JSON scanner (handles Chrome 120+ V8 errors)
+  const scannedOffset = findJsonSyntaxErrorOffset(text);
+  if (scannedOffset !== null) {
+    const loc = offsetToLineColumn(text, scannedOffset);
     return {
       message: rawMessage,
       line: loc.line,
@@ -241,29 +406,50 @@ export function convertJsonToYaml(
   return { output, error: null };
 }
 
+export function countNonJsonYamlFloats(value: unknown, seen = new WeakSet<object>()): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? 0 : 1;
+  }
+  if (value === null || typeof value !== 'object') return 0;
+  if (seen.has(value)) return 0;
+  seen.add(value);
+  let count = 0;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      count += countNonJsonYamlFloats(item, seen);
+    }
+  } else {
+    for (const key of Object.keys(value as Record<string, unknown>)) {
+      count += countNonJsonYamlFloats((value as Record<string, unknown>)[key], seen);
+    }
+  }
+  return count;
+}
+
 export function convertYamlToJson(
   yamlText: string,
   options: YamlToJsonOptions
-): { output: string; error: ParseErrorInfo | null } {
+): { output: string; error: ParseErrorInfo | null; nonJsonFloatCount?: number } {
   const trimmed = yamlText.trim();
   if (!trimmed) {
-    return { output: '', error: null };
+    return { output: '', error: null, nonJsonFloatCount: 0 };
   }
 
   const parsed = parseYamlWithDiagnostics(yamlText);
   if (parsed.error) {
-    return { output: '', error: parsed.error };
+    return { output: '', error: parsed.error, nonJsonFloatCount: 0 };
   }
 
   if (parsed.data === undefined) {
-    return { output: 'null', error: null };
+    return { output: 'null', error: null, nonJsonFloatCount: 0 };
   }
 
   try {
+    const nonJsonFloatCount = countNonJsonYamlFloats(parsed.data);
     const output = options.pretty
       ? JSON.stringify(parsed.data, null, options.indent)
       : JSON.stringify(parsed.data);
-    return { output, error: null };
+    return { output, error: null, nonJsonFloatCount };
   } catch (err) {
     return {
       output: '',
@@ -272,6 +458,7 @@ export function convertYamlToJson(
         line: 1,
         column: 1,
       },
+      nonJsonFloatCount: 0,
     };
   }
 }

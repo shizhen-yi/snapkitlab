@@ -5,6 +5,10 @@ import type {
   ParsedWorkbookSheet,
   TablePreviewData,
 } from '../types';
+import {
+  detectUnsafePrecisionNumbers,
+  stringifyUnsafePrecisionNumbers,
+} from './bigIntGuard.ts';
 import { downloadTextFile, sanitizeBaseFilename, triggerBlobDownload } from './fileHelpers.ts';
 import { parseJsonWithDiagnostics } from './yamlJson.ts';
 
@@ -123,62 +127,92 @@ function setUniqueOwnCell(
   return true;
 }
 
+interface FlattenedLeafEntry {
+  pathId: string;
+  displayKey: string;
+  value: CellValue;
+}
+
+function extractLeafEntries(
+  input: Record<string, unknown>,
+  segments: string[] = [],
+  out: FlattenedLeafEntry[] = []
+): FlattenedLeafEntry[] {
+  const keys = Object.keys(input);
+  if (keys.length === 0 && segments.length > 0) {
+    out.push({
+      pathId: JSON.stringify(segments),
+      displayKey: segments.join('.'),
+      value: '{}',
+    });
+    return out;
+  }
+
+  for (const key of keys) {
+    const nextSegments = [...segments, key];
+    const val = input[key];
+    if (isPlainObject(val)) {
+      extractLeafEntries(val, nextSegments, out);
+    } else {
+      out.push({
+        pathId: JSON.stringify(nextSegments),
+        displayKey: nextSegments.join('.'),
+        value: normalizeCellValue(val),
+      });
+    }
+  }
+  return out;
+}
+
 export function flattenObject(
   input: Record<string, unknown>,
   prefix = '',
   target: Record<string, CellValue> = {}
 ): Record<string, CellValue> {
-  const keys = Object.keys(input);
-  if (keys.length === 0 && prefix) {
-    setUniqueOwnCell(target, prefix, '{}');
-    return target;
-  }
-
-  for (const key of keys) {
-    const nextKey = prefix ? `${prefix}.${key}` : key;
-    const val = input[key];
-    if (isPlainObject(val)) {
-      flattenObject(val, nextKey, target);
-    } else {
-      setUniqueOwnCell(target, nextKey, normalizeCellValue(val));
-    }
+  const initialSegments = prefix ? [prefix] : [];
+  const entries = extractLeafEntries(input, initialSegments);
+  for (const entry of entries) {
+    setUniqueOwnCell(target, entry.displayKey, entry.value);
   }
   return target;
 }
 
 /**
- * Detects whether any flattened row had a dotted-key collision
- * (e.g. literal `"a.b"` alongside nested `{ a: { b: ... } }`) that was auto-preserved
+ * Detects whether flattened rows have dotted-key collisions across distinct structural paths
+ * (e.g. literal `"a.b"` alongside nested `{ a: { b: ... } }`) that are auto-preserved
  * under a disambiguated column such as `a.b [2]`.
  */
 export function countFlattenKeyCollisions(rawItems: unknown[]): number {
-  let collisions = 0;
-  const visit = (obj: Record<string, unknown>, prefix: string, seen: Set<string>) => {
-    const keys = Object.keys(obj);
-    if (keys.length === 0 && prefix) {
-      if (seen.has(prefix)) collisions++;
-      else seen.add(prefix);
-      return;
-    }
-    for (const key of keys) {
-      const nextKey = prefix ? `${prefix}.${key}` : key;
-      const val = obj[key];
-      if (isPlainObject(val)) {
-        visit(val, nextKey, seen);
-      } else if (seen.has(nextKey)) {
-        collisions++;
-      } else {
-        seen.add(nextKey);
-      }
-    }
-  };
+  let rowCollisions = 0;
+  const pathsByDisplayKey = new Map<string, Set<string>>();
 
   for (const item of rawItems) {
-    if (isPlainObject(item)) {
-      visit(item, '', new Set<string>());
+    if (!isPlainObject(item)) continue;
+    const entries = extractLeafEntries(item);
+    const seenInRow = new Set<string>();
+    for (const entry of entries) {
+      if (seenInRow.has(entry.displayKey)) {
+        rowCollisions++;
+      } else {
+        seenInRow.add(entry.displayKey);
+      }
+
+      let pathSet = pathsByDisplayKey.get(entry.displayKey);
+      if (!pathSet) {
+        pathSet = new Set<string>();
+        pathsByDisplayKey.set(entry.displayKey, pathSet);
+      }
+      pathSet.add(entry.pathId);
     }
   }
-  return collisions;
+
+  let tableCollisions = 0;
+  for (const pathSet of pathsByDisplayKey.values()) {
+    if (pathSet.size > 1) {
+      tableCollisions += pathSet.size - 1;
+    }
+  }
+  return Math.max(rowCollisions, tableCollisions);
 }
 
 function shallowSerializeObject(input: Record<string, unknown>): Record<string, CellValue> {
@@ -196,17 +230,54 @@ export function recordsToTablePreview(
   const columnSet = new Set<string>();
   const rows: Record<string, CellValue>[] = [];
 
-  for (const item of rawItems) {
-    let row: Record<string, CellValue>;
-    if (isPlainObject(item)) {
-      row = flattenNested ? flattenObject(item) : shallowSerializeObject(item);
-    } else {
-      row = { value: normalizeCellValue(item) };
+  if (flattenNested) {
+    // Table-wide structural path -> column name mapping ensures literal `"a.b"` (`["a.b"]`)
+    // and nested `{ a: { b } }` (`["a","b"]`) NEVER swap columns across rows with different key order.
+    const pathIdToColumn = new Map<string, string>();
+    const usedColumns = new Set<string>();
+
+    const resolveColumnName = (pathId: string, displayKey: string): string => {
+      const existing = pathIdToColumn.get(pathId);
+      if (existing !== undefined) return existing;
+
+      let chosen = displayKey;
+      if (usedColumns.has(chosen)) {
+        let idx = 2;
+        while (usedColumns.has(`${displayKey} [${idx}]`)) {
+          idx++;
+        }
+        chosen = `${displayKey} [${idx}]`;
+      }
+      pathIdToColumn.set(pathId, chosen);
+      usedColumns.add(chosen);
+      columnSet.add(chosen);
+      return chosen;
+    };
+
+    for (const item of rawItems) {
+      const row: Record<string, CellValue> = {};
+      if (isPlainObject(item)) {
+        const entries = extractLeafEntries(item);
+        for (const entry of entries) {
+          const colName = resolveColumnName(entry.pathId, entry.displayKey);
+          setOwnCell(row, colName, entry.value);
+        }
+      } else {
+        const colName = resolveColumnName('["value"]', 'value');
+        setOwnCell(row, colName, normalizeCellValue(item));
+      }
+      rows.push(row);
     }
-    for (const col of Object.keys(row)) {
-      columnSet.add(col);
+  } else {
+    for (const item of rawItems) {
+      const row = isPlainObject(item)
+        ? shallowSerializeObject(item)
+        : { value: normalizeCellValue(item) };
+      for (const col of Object.keys(row)) {
+        columnSet.add(col);
+      }
+      rows.push(row);
     }
-    rows.push(row);
   }
 
   const columns = Array.from(columnSet);
@@ -237,11 +308,19 @@ export function jsonToTableData(
     };
   }
 
-  const parsed = parseJsonWithDiagnostics(jsonText);
+  // Automatically preserve >15-digit integers & high-precision decimals verbatim as strings
+  // during table parsing so direct Preview / CSV / XLSX export never silently rounds them.
+  const hasUnsafePrecision = detectUnsafePrecisionNumbers(jsonText, 1).length > 0;
+  const candidateText = hasUnsafePrecision
+    ? stringifyUnsafePrecisionNumbers(jsonText).output
+    : jsonText;
+
+  const parsed = parseJsonWithDiagnostics(candidateText);
   if (parsed.error) {
+    const origParsed = hasUnsafePrecision ? parseJsonWithDiagnostics(jsonText) : parsed;
     return {
       preview: { columns: [], rows: [], rawRowCount: 0 },
-      error: parsed.error,
+      error: origParsed.error ?? parsed.error,
     };
   }
 
@@ -319,14 +398,40 @@ export function buildWorksheetFromPreview(
   return worksheet;
 }
 
+function escapeCsvCell(value: CellValue | undefined, delimiter: ',' | ';' | '\t'): string {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (
+    str.includes(delimiter) ||
+    str.includes('"') ||
+    str.includes('\n') ||
+    str.includes('\r')
+  ) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function buildCsvContent(
   preview: TablePreviewData,
   delimiter: ',' | ';' | '\t' = ','
 ): string {
-  const worksheet = buildWorksheetFromPreview(preview, { enforceExcelCellLimit: false });
-  const csvContent = XLSX.utils.sheet_to_csv(worksheet, { FS: delimiter });
+  // Direct RFC-4180 serialization avoids SheetJS General-format scientific notation
+  // (e.g. 1.23457E+14), preserves >32,767 char cells, and runs faster on 50k+ rows.
+  if (preview.columns.length === 0) {
+    return '\uFEFF';
+  }
+  const lines: string[] = [
+    preview.columns.map((col) => escapeCsvCell(col, delimiter)).join(delimiter),
+  ];
+  for (const row of preview.rows) {
+    const cells = preview.columns.map((col) =>
+      escapeCsvCell(Object.hasOwn(row, col) ? row[col] : null, delimiter)
+    );
+    lines.push(cells.join(delimiter));
+  }
   // Prepend UTF-8 BOM for proper Chinese rendering in Microsoft Excel
-  return '\uFEFF' + csvContent;
+  return '\uFEFF' + lines.join('\n');
 }
 
 export function buildXlsxArrayBuffer(preview: TablePreviewData): ArrayBuffer {
@@ -545,18 +650,122 @@ export function detectEnvelopeArrayFields(jsonText: string): DetectedArrayField[
 }
 
 function decodeCsvBytesWithFallback(bytes: Uint8Array): string {
-  // 1. Try strict UTF-8 first (handles UTF-8 & UTF-8 BOM cleanly)
+  // 1. Detect explicit UTF-16LE (FF FE) and UTF-16BE (FE FF) BOMs first
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    const decoded = new TextDecoder('utf-16le').decode(bytes);
+    return decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded;
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    const decoded = new TextDecoder('utf-16be').decode(bytes);
+    return decoded.charCodeAt(0) === 0xfeff ? decoded.slice(1) : decoded;
+  }
+
+  // 2. Try strict UTF-8 next (handles UTF-8 & UTF-8 BOM cleanly)
   try {
     const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return utf8.charCodeAt(0) === 0xfeff ? utf8.slice(1) : utf8;
   } catch {
-    // 2. Fallback to GB18030 (superset of GBK/GB2312 used by Windows Excel / WPS / Chinese ERPs)
+    // 3. Fallback to GB18030 (superset of GBK/GB2312 used by Windows Excel / WPS / Chinese ERPs)
     try {
       const gb = new TextDecoder('gb18030').decode(bytes);
       return gb.charCodeAt(0) === 0xfeff ? gb.slice(1) : gb;
     } catch {
       return new TextDecoder('utf-8').decode(bytes);
     }
+  }
+}
+
+function hasPrefix(bytes: Uint8Array, sig: number[]): boolean {
+  if (bytes.length < sig.length) return false;
+  for (let i = 0; i < sig.length; i++) {
+    if (bytes[i] !== sig[i]) return false;
+  }
+  return true;
+}
+
+function assertValidSpreadsheetBytes(
+  bytes: Uint8Array,
+  isCsvLike: boolean,
+  fileName: string
+): void {
+  if (bytes.length === 0) {
+    throw new Error(`File "${fileName}" is empty.`);
+  }
+
+  // Reject well-known non-spreadsheet binary formats regardless of file extension
+  const isPng = hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const isJpeg = hasPrefix(bytes, [0xff, 0xd8, 0xff]);
+  const isGif = hasPrefix(bytes, [0x47, 0x49, 0x46, 0x38]);
+  const isPdf = hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d]);
+  const isWebp =
+    bytes.length >= 12 &&
+    hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50;
+  const isElf = hasPrefix(bytes, [0x7f, 0x45, 0x4c, 0x46]);
+  const isExe = hasPrefix(bytes, [0x4d, 0x5a]) && bytes.includes(0x00);
+
+  if (isPng || isJpeg || isGif || isPdf || isWebp || isElf || isExe) {
+    throw new Error(
+      `Invalid spreadsheet file "${fileName}": detected binary non-spreadsheet content.`
+    );
+  }
+
+  const isZip =
+    hasPrefix(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
+    hasPrefix(bytes, [0x50, 0x4b, 0x05, 0x06]);
+  const isOle2 = hasPrefix(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  const hasUtf16Bom =
+    bytes.length >= 2 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe) ||
+      (bytes[0] === 0xfe && bytes[1] === 0xff));
+
+  if (isCsvLike) {
+    if (isZip || isOle2) {
+      throw new Error(
+        `Invalid CSV/TSV file "${fileName}": detected binary Excel/ZIP container. Rename to .xlsx/.xls to import.`
+      );
+    }
+    if (!hasUtf16Bom) {
+      const scanLimit = Math.min(bytes.length, 8192);
+      for (let i = 0; i < scanLimit; i++) {
+        if (bytes[i] === 0x00) {
+          throw new Error(
+            `Invalid CSV/TSV file "${fileName}": contains binary NUL bytes.`
+          );
+        }
+      }
+    }
+    return;
+  }
+
+  // Non-CSV binary spreadsheet (.xlsx / .xls / .ods / XML SpreadsheetML)
+  const isLegacyBiff =
+    hasPrefix(bytes, [0x09, 0x00]) ||
+    hasPrefix(bytes, [0x09, 0x02]) ||
+    hasPrefix(bytes, [0x09, 0x04]) ||
+    hasPrefix(bytes, [0x09, 0x08]);
+
+  // Allow XML/HTML SpreadsheetML (e.g. `<?xml ...>` or `<table>`)
+  let firstNonWs = 0;
+  if (hasPrefix(bytes, [0xef, 0xbb, 0xbf])) firstNonWs = 3;
+  while (
+    firstNonWs < Math.min(bytes.length, 64) &&
+    (bytes[firstNonWs] === 0x20 ||
+      bytes[firstNonWs] === 0x09 ||
+      bytes[firstNonWs] === 0x0a ||
+      bytes[firstNonWs] === 0x0d)
+  ) {
+    firstNonWs++;
+  }
+  const isXmlOrHtml = bytes[firstNonWs] === 0x3c; // '<'
+
+  if (!isZip && !isOle2 && !isLegacyBiff && !isXmlOrHtml) {
+    throw new Error(
+      `Invalid or corrupted Excel file "${fileName}": unrecognized spreadsheet header.`
+    );
   }
 }
 
@@ -727,40 +936,92 @@ function buildParsedWorkbook(
   workbook: XLSX.WorkBook,
   fileName: string,
   fileSize: number,
-  coerceRawStrings = false
+  coerceRawStrings = false,
+  quoteWarning: CsvQuoteDiagnostic | null = null
 ): ParsedWorkbook {
   const sheets: ParsedWorkbookSheet[] = workbook.SheetNames.map((sheetName) => {
     const worksheet = workbook.Sheets[sheetName];
     const headerRow = prepareWorksheetForParsing(worksheet);
 
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
+    // Use header: 1 (2D array) + Map deduplication instead of SheetJS's plain-object
+    // sheet_to_json header deduplicator, which turns `toString` -> `toString_NaN` and
+    // `valueOf` -> `valueOf_NaN` by colliding with Object.prototype methods.
+    const aoaRows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+      header: 1,
       defval: null,
       range: headerRow,
     });
 
-    // Drop completely blank ghost rows (frequent in WPS styled sheets)
-    const nonEmptyRows = rawRows.filter((row) =>
-      Object.values(row).some((val) => !isEmptyCellVal(val))
-    );
+    if (aoaRows.length === 0) {
+      return { name: sheetName, rows: [], columns: [] };
+    }
 
-    const colSet = new Set<string>();
-    for (const row of nonEmptyRows) {
-      for (const key of Object.keys(row)) {
-        colSet.add(key);
+    const headerCells = aoaRows[0] ?? [];
+    let maxCols = headerCells.length;
+    for (let r = 1; r < aoaRows.length; r++) {
+      if (aoaRows[r].length > maxCols) {
+        maxCols = aoaRows[r].length;
       }
     }
 
-    // Drop phantom __EMPTY or blank-header columns that hold no real data across all rows
-    const columns = Array.from(colSet).filter((col) => {
-      const isPhantomHeader = col.trim() === '' || /^__EMPTY(?:_\d+)?$/.test(col);
-      if (!isPhantomHeader) return true;
-      return nonEmptyRows.some((row) => Object.hasOwn(row, col) && !isEmptyCellVal(row[col]));
-    });
+    const usedHeaderNames = new Set<string>();
+    const dupCounters = new Map<string, number>();
+    let emptyHeaderIndex = 0;
+    const rawColumns: string[] = [];
 
-    const rows = nonEmptyRows.map((row) => {
+    for (let c = 0; c < maxCols; c++) {
+      const rawH = headerCells[c];
+      let base: string;
+      if (rawH === null || rawH === undefined || String(rawH) === '') {
+        base = emptyHeaderIndex === 0 ? '__EMPTY' : `__EMPTY_${emptyHeaderIndex}`;
+        emptyHeaderIndex++;
+      } else if (rawH instanceof Date) {
+        base = formatExcelDateValue(rawH);
+      } else {
+        base = String(rawH);
+      }
+
+      let finalName = base;
+      if (usedHeaderNames.has(finalName)) {
+        let nextIdx = (dupCounters.get(base) ?? 0) + 1;
+        while (usedHeaderNames.has(`${base}_${nextIdx}`)) {
+          nextIdx++;
+        }
+        dupCounters.set(base, nextIdx);
+        finalName = `${base}_${nextIdx}`;
+      }
+      usedHeaderNames.add(finalName);
+      rawColumns.push(finalName);
+    }
+
+    // Drop completely blank ghost rows (frequent in WPS styled sheets)
+    const nonEmptyDataRows = aoaRows
+      .slice(1)
+      .filter((rowArr) => rowArr.some((val) => !isEmptyCellVal(val)));
+
+    // Drop phantom __EMPTY or blank-header columns that hold no real data across all rows
+    const keptColIndices: number[] = [];
+    const columns: string[] = [];
+    if (nonEmptyDataRows.length > 0) {
+      for (let c = 0; c < rawColumns.length; c++) {
+        const col = rawColumns[c];
+        const isPhantomHeader = col.trim() === '' || /^__EMPTY(?:_\d+)?$/.test(col);
+        if (
+          !isPhantomHeader ||
+          nonEmptyDataRows.some((rowArr) => !isEmptyCellVal(rowArr[c]))
+        ) {
+          keptColIndices.push(c);
+          columns.push(col);
+        }
+      }
+    }
+
+    const rows = nonEmptyDataRows.map((rowArr) => {
       const normalized: Record<string, unknown> = {};
-      for (const key of columns) {
-        const rawVal = Object.hasOwn(row, key) ? row[key] : null;
+      for (let i = 0; i < keptColIndices.length; i++) {
+        const colIdx = keptColIndices[i];
+        const key = columns[i];
+        const rawVal = colIdx < rowArr.length ? rowArr[colIdx] : null;
         const val =
           rawVal instanceof Date
             ? formatExcelDateValue(rawVal)
@@ -788,6 +1049,7 @@ function buildParsedWorkbook(
     fileName,
     fileSize,
     sheets,
+    quoteWarning,
   };
 }
 
@@ -802,9 +1064,11 @@ export function parseDelimitedTextToWorkbook(
       fileName,
       fileSize: 0,
       sheets: [],
+      quoteWarning: null,
     };
   }
   const fs = delimiter === 'auto' ? detectDelimitedSeparator(cleaned) : delimiter;
+  const quoteDiag = detectMalformedCsvQuotes(cleaned, fs);
   const workbook = XLSX.read(cleaned, {
     type: 'string',
     raw: true,
@@ -814,7 +1078,8 @@ export function parseDelimitedTextToWorkbook(
     workbook,
     fileName,
     new TextEncoder().encode(cleaned).byteLength,
-    true
+    true,
+    quoteDiag.hasUnclosedQuote ? quoteDiag : null
   );
 }
 
@@ -823,25 +1088,34 @@ export function parseWorkbookArrayBuffer(
   fileName = 'workbook.xlsx',
   fileSize?: number
 ): ParsedWorkbook {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const isCsvLike = /\.(csv|tsv)$/i.test(fileName);
+
+  assertValidSpreadsheetBytes(bytes, isCsvLike, fileName);
+
   if (isCsvLike) {
-    const text = decodeCsvBytesWithFallback(
-      buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
-    );
+    const text = decodeCsvBytesWithFallback(bytes);
     const fs = detectDelimitedSeparator(text);
+    const quoteDiag = detectMalformedCsvQuotes(text, fs);
     const workbook = XLSX.read(text, {
       type: 'string',
       raw: true,
       FS: fs,
     });
-    return buildParsedWorkbook(workbook, fileName, fileSize ?? buffer.byteLength, true);
+    return buildParsedWorkbook(
+      workbook,
+      fileName,
+      fileSize ?? bytes.byteLength,
+      true,
+      quoteDiag.hasUnclosedQuote ? quoteDiag : null
+    );
   }
 
-  const workbook = XLSX.read(buffer, {
+  const workbook = XLSX.read(bytes, {
     type: 'array',
     cellDates: true,
   });
-  return buildParsedWorkbook(workbook, fileName, fileSize ?? buffer.byteLength);
+  return buildParsedWorkbook(workbook, fileName, fileSize ?? bytes.byteLength);
 }
 
 export async function parseWorkbookFile(file: File): Promise<ParsedWorkbook> {

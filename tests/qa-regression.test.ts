@@ -7,6 +7,7 @@ import {
   stringifyUnsafeYamlNumbers,
 } from '../src/utils/bigIntGuard.ts';
 import {
+  buildCsvContent,
   buildXlsxArrayBuffer,
   countExcelTruncatedCells,
   countFlattenKeyCollisions,
@@ -18,14 +19,23 @@ import {
   workbookToJsonString,
 } from '../src/utils/excelJson.ts';
 import {
+  convertJsonToJsonl,
+  convertJsonlToJson,
+} from '../src/utils/jsonl.ts';
+import {
   buildDiffAuditWorkbookBuffer,
+  cleanDirtyString,
   diffTables,
   suggestKeyColumns,
   tryCanonicalNumericString,
   type SimpleTableInput,
 } from '../src/utils/tableDiff.ts';
-import { convertYamlToJson } from '../src/utils/yamlJson.ts';
+import {
+  convertYamlToJson,
+  parseJsonWithDiagnostics,
+} from '../src/utils/yamlJson.ts';
 import { parseJsonlTableSync } from '../src/utils/workerClient.ts';
+import { TRANSLATIONS } from '../src/i18n/translations.ts';
 
 function csvToTable(csv: string): SimpleTableInput {
   const wb = parseDelimitedTextToWorkbook(csv, 'auto', 'test.csv');
@@ -306,4 +316,161 @@ test('QA B03, B05, B06, B07, B08, B09: AI Batch truncation/safety review flags, 
   assert.ok(String(resB09.preview.rows[0].review_note).includes('declined'));
   assert.ok(String(resB09.preview.rows[1].review_note).includes('content_filter'));
   assert.ok(String(resB09.preview.rows[2].review_note).includes('Multiple choices'));
+});
+
+test('v1.2.2 BUG-005: Flattening dotted-key collisions never swaps columns across rows with reversed key order', () => {
+  const j02 =
+    '[{"a.b":"literal","a":{"b":"nested"},"order":"test1"},{"a":{"b":"nested2"},"a.b":"literal2","order":"test2"}]';
+  const table = jsonToTableData(j02, true);
+  assert.equal(table.error, null);
+  assert.deepEqual(table.preview.columns, ['a.b', 'a.b [2]', 'order']);
+  // Row 0 and Row 1 MUST keep literal in "a.b" and nested in "a.b [2]"
+  assert.equal(table.preview.rows[0]['a.b'], 'literal');
+  assert.equal(table.preview.rows[0]['a.b [2]'], 'nested');
+  assert.equal(table.preview.rows[1]['a.b'], 'literal2');
+  assert.equal(table.preview.rows[1]['a.b [2]'], 'nested2');
+});
+
+test('v1.2.2 BUG-006: Direct JSON -> CSV/XLSX export preserves >15-digit decimals without scientific notation', () => {
+  const j04 =
+    '[{"invoice":1,"amount":123456789012345.68},{"invoice":2,"amount":123456789012345.69}]';
+  const { preview, error } = jsonToTableData(j04, true);
+  assert.equal(error, null);
+  assert.equal(preview.rows[0].amount, '123456789012345.68');
+  assert.equal(preview.rows[1].amount, '123456789012345.69');
+
+  const csv = buildCsvContent(preview);
+  assert.ok(csv.includes('123456789012345.68'));
+  assert.ok(csv.includes('123456789012345.69'));
+  assert.ok(!/E\+/i.test(csv), `CSV must never emit scientific notation: ${csv}`);
+
+  const xlsxBuf = buildXlsxArrayBuffer(preview);
+  const wb = parseWorkbookArrayBuffer(xlsxBuf, 'j04.xlsx');
+  assert.equal(wb.sheets[0].rows[0].amount, '123456789012345.68');
+  assert.equal(wb.sheets[0].rows[1].amount, '123456789012345.69');
+});
+
+test('v1.2.2 BUG-017: JSONL <-> JSON preserves unsafe >15-digit integers verbatim without rounding', () => {
+  const edgeJsonl = [
+    '{"id":9007199254740991,"tag":"max_safe"}',
+    '{"id":9007199254740992,"tag":"plus1"}',
+    '{"id":9007199254740993,"tag":"plus2"}',
+    '{"id":-9007199254740993,"tag":"neg"}',
+  ].join('\n');
+
+  const toJson = convertJsonlToJson(edgeJsonl, { pretty: true, indent: 2 });
+  assert.equal(toJson.error, null);
+  assert.ok(toJson.output.includes('9007199254740993'));
+  assert.ok(toJson.output.includes('-9007199254740993'));
+
+  const backToJsonl = convertJsonToJsonl(toJson.output);
+  assert.equal(backToJsonl.error, null);
+  assert.ok(backToJsonl.output.includes('9007199254740993'));
+  assert.ok(backToJsonl.output.includes('-9007199254740993'));
+});
+
+test('v1.2.2 BUG-001 & BUG-024: Internal ZWSP U+200B is stripped cleanly and zero-shared-column diff auto-compares extra cols', () => {
+  assert.deepEqual(cleanDirtyString('S\u200bK'), { cleaned: 'SK', wasDirty: true });
+  assert.deepEqual(cleanDirtyString('\u00A0A\u200B\uFEFF B\u00A0'), { cleaned: 'A B', wasDirty: true });
+
+  const tA = csvToTable('id,sku\nD,S\u200bK');
+  const tB = csvToTable('id,sku\nD,SK');
+  const d1 = diffTables(tA, tB, {
+    keyColumns: ['id'],
+    trimWhitespace: true,
+    ignoreCase: false,
+    normalizeNumericStrings: true,
+    ignoreEmptyVsNull: true,
+  });
+  assert.equal(d1.summary.modifiedCount, 0);
+  assert.equal(d1.summary.unchangedCount, 1);
+
+  const disjointA = csvToTable('id,name,amount\n1,Alice,10\n2,Bob,20');
+  const disjointB = csvToTable('code,title\nX1,Foo\nX2,Bar');
+  const d2 = diffTables(disjointA, disjointB, {
+    keyColumns: [],
+    trimWhitespace: true,
+    ignoreCase: false,
+    normalizeNumericStrings: true,
+    ignoreEmptyVsNull: true,
+    includeAddedRemovedColumns: false,
+  });
+  assert.equal(d2.summary.sharedColumns.length, 0);
+  assert.equal(d2.summary.unchangedCount, 0);
+  assert.equal(d2.summary.modifiedCount, 2);
+});
+
+test('v1.2.2 BUG-030 & BUG-011 & BUG-013 & BUG-033: Magic-byte guard, UTF-16 BOM CSV, uploaded CSV quote warning, and prototype header safety', () => {
+  // BUG-030: PNG bytes disguised as .csv or .xlsx must throw
+  const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  assert.throws(() => parseWorkbookArrayBuffer(fakePng, 'wrong.csv'));
+  assert.throws(() => parseWorkbookArrayBuffer(fakePng, 'wrong.xlsx'));
+
+  // BUG-011: UTF-16LE BOM CSV decodes cleanly without NUL mojibake
+  const csvStr = 'id,city\n1,上海\n2,Tokyo';
+  const utf16le = new Uint8Array(2 + csvStr.length * 2);
+  utf16le[0] = 0xff;
+  utf16le[1] = 0xfe;
+  for (let i = 0; i < csvStr.length; i++) {
+    const code = csvStr.charCodeAt(i);
+    utf16le[2 + i * 2] = code & 0xff;
+    utf16le[2 + i * 2 + 1] = code >> 8;
+  }
+  const parsedUtf16 = parseWorkbookArrayBuffer(utf16le, 'utf16.csv');
+  assert.deepEqual(parsedUtf16.sheets[0].columns, ['id', 'city']);
+  assert.equal(parsedUtf16.sheets[0].rows[0].city, '上海');
+
+  // BUG-013: Uploaded CSV file surfaces unclosed quote warning
+  const badCsvBytes = new TextEncoder().encode('id,note\n1,"unclosed quote\n2,next row');
+  const parsedBadCsv = parseWorkbookArrayBuffer(badCsvBytes, 'broken.csv');
+  assert.equal(parsedBadCsv.quoteWarning?.hasUnclosedQuote, true);
+  assert.equal(parsedBadCsv.quoteWarning?.firstMalformedLine, 2);
+
+  // BUG-033: Prototype method column names stay verbatim (never toString_NaN / valueOf_NaN)
+  const protoCsvBytes = new TextEncoder().encode('id,toString,valueOf,name\nK1,甲,乙,丙');
+  const parsedProto = parseWorkbookArrayBuffer(protoCsvBytes, 'names.csv');
+  assert.deepEqual(parsedProto.sheets[0].columns, ['id', 'toString', 'valueOf', 'name']);
+  assert.equal(parsedProto.sheets[0].rows[0].toString, '甲');
+  assert.equal(parsedProto.sheets[0].rows[0].valueOf, '乙');
+});
+
+test('v1.2.2 BUG-007 & BUG-002: Modern V8 JSON error line/col scanner and YAML .inf/.nan warning count', () => {
+  const brokenJson = '[\n  {"id": 1},\n  {"id": }\n]';
+  const diag = parseJsonWithDiagnostics(brokenJson);
+  assert.ok(diag.error);
+  assert.equal(diag.error.line, 3);
+  assert.ok((diag.error.column ?? 0) >= 8);
+
+  const yamlInf = 'a: .inf\nb: -.inf\nc: .nan\nd: 42';
+  const yRes = convertYamlToJson(yamlInf, { pretty: true, indent: 2 });
+  assert.equal(yRes.error, null);
+  assert.equal(yRes.nonJsonFloatCount, 3);
+});
+
+test('v1.2.2 BUG-022: Batch reconciliation flags missing custom_id requests and excludes them from retry.jsonl', () => {
+  const req = [
+    '{"custom_id":"A","body":{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}}',
+    '{"body":{"model":"other"}}',
+  ].join('\n');
+  const out = '';
+  const res = parseJsonlTableSync(out, {
+    requestText: req,
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+  assert.equal(res.summary.reconciliation?.missingRequestIdCount, 1);
+  assert.equal(res.summary.reconciliation?.retryableCount, 1);
+  assert.deepEqual(
+    res.retryJsonl.split('\n').map((l) => JSON.parse(l).custom_id),
+    ['A']
+  );
+  assert.ok(!res.retryJsonl.includes('"other"'));
+});
+
+test('v1.2.2 BUG-027: Chinese pagination translations contain no hardcoded English', () => {
+  assert.equal(TRANSLATIONS.zh.perPageOption(25), '25 条/页');
+  assert.equal(TRANSLATIONS.en.perPageOption(25), '25 / page');
+  assert.ok(!/[a-zA-Z]/.test(TRANSLATIONS.zh.firstPage));
+  assert.ok(!/[a-zA-Z]/.test(TRANSLATIONS.zh.nextPage));
 });

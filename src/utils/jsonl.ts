@@ -3,6 +3,10 @@ import type {
   ParsedWorkbook,
   TablePreviewData,
 } from '../types/index.ts';
+import {
+  preserveUnsafeJsonNumbers,
+  restorePreservedJsonNumbers,
+} from './bigIntGuard.ts';
 import { recordsToTablePreview, unflattenRecord } from './excelJson.ts';
 import { extractJsonError, parseJsonWithDiagnostics } from './yamlJson.ts';
 
@@ -158,21 +162,32 @@ export function convertJsonlToJson(
     return { output: '', error: null, count: 0, skippedLines: [] };
   }
 
-  const parsed = parseJsonlWithDiagnostics(jsonlText, {
+  // Preserve >15-digit integers & high-precision decimals verbatim across JSONL -> JSON
+  const preserved = preserveUnsafeJsonNumbers(jsonlText);
+  const parsed = parseJsonlWithDiagnostics(preserved.sentinelized, {
     skipInvalidLines: options.skipInvalidLines,
   });
   if (parsed.error) {
+    // Re-diagnose on original text so line & column offsets match user input verbatim
+    const origParsed = parseJsonlWithDiagnostics(jsonlText, {
+      skipInvalidLines: options.skipInvalidLines,
+    });
     return {
       output: '',
-      error: parsed.error,
+      error: origParsed.error ?? parsed.error,
       count: 0,
-      skippedLines: parsed.skippedLines,
+      skippedLines: origParsed.skippedLines,
     };
   }
 
-  const output = options.pretty
+  const rawOutput = options.pretty
     ? JSON.stringify(parsed.items, null, options.indent)
     : JSON.stringify(parsed.items);
+  const output = restorePreservedJsonNumbers(
+    rawOutput,
+    preserved.tokens,
+    preserved.prefix
+  );
 
   return {
     output,
@@ -190,16 +205,25 @@ export function convertJsonToJsonl(
     return { output: '', error: null, count: 0 };
   }
 
-  const parsed = parseJsonWithDiagnostics(jsonText);
+  // Preserve >15-digit integers & high-precision decimals verbatim across JSON -> JSONL
+  const preserved = preserveUnsafeJsonNumbers(jsonText);
+  const parsed = parseJsonWithDiagnostics(preserved.sentinelized);
   if (parsed.error) {
-    return { output: '', error: parsed.error, count: 0 };
+    const origParsed = parseJsonWithDiagnostics(jsonText);
+    return { output: '', error: origParsed.error ?? parsed.error, count: 0 };
   }
 
   const records: unknown[] = Array.isArray(parsed.data)
     ? parsed.data
     : [parsed.data];
 
-  const lines = records.map((item) => JSON.stringify(item));
+  const lines = records.map((item) =>
+    restorePreservedJsonNumbers(
+      JSON.stringify(item),
+      preserved.tokens,
+      preserved.prefix
+    )
+  );
   return {
     output: lines.join('\n'),
     error: null,

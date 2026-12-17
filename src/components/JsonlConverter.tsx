@@ -28,6 +28,10 @@ import {
   SAMPLE_OPENAI_BATCH_JSONL,
   SAMPLE_OPENAI_BATCH_REQUEST_JSONL,
 } from '../utils/aiBatchJsonl';
+import {
+  detectUnsafePrecisionNumbers,
+  stringifyUnsafePrecisionNumbers,
+} from '../utils/bigIntGuard';
 import { countExcelTruncatedCells, parseWorkbookFile } from '../utils/excelJson';
 import {
   downloadTextFile,
@@ -263,6 +267,40 @@ export function JsonlConverter({
     [mode, jsonSource]
   );
 
+  const unsafeJsonlPrecisionNums = useMemo(
+    () =>
+      mode === 'jsonl-to-json' &&
+      !jsonlToJsonResult.error &&
+      jsonlInput.length < WORKER_OFFLOAD_THRESHOLD_BYTES
+        ? detectUnsafePrecisionNumbers(jsonlInput, 10)
+        : [],
+    [mode, jsonlInput, jsonlToJsonResult.error]
+  );
+
+  const unsafeJsonSourcePrecisionNums = useMemo(
+    () =>
+      mode === 'json-to-jsonl' &&
+      !jsonToJsonlResult.error &&
+      jsonSource.length < WORKER_OFFLOAD_THRESHOLD_BYTES
+        ? detectUnsafePrecisionNumbers(jsonSource, 10)
+        : [],
+    [mode, jsonSource, jsonToJsonlResult.error]
+  );
+
+  const handleProtectJsonlPrecision = () => {
+    const res = stringifyUnsafePrecisionNumbers(jsonlInput);
+    if (res.count === 0) return;
+    setJsonlInput(res.output);
+    onToast(t.toastLongIdsProtected(res.count), 'info');
+  };
+
+  const handleProtectJsonSourcePrecision = () => {
+    const res = stringifyUnsafePrecisionNumbers(jsonSource);
+    if (res.count === 0) return;
+    setJsonSource(res.output);
+    onToast(t.toastLongIdsProtected(res.count), 'info');
+  };
+
   const workbookJsonlResult = useMemo(() => {
     if (!workbook) return { output: '', count: 0 };
     return workbookToJsonlString(workbook, selectedSheet, {
@@ -334,7 +372,9 @@ export function JsonlConverter({
   };
 
   const handleWorkbookUpload = async (file: File) => {
-    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+    if (!/\.(xlsx|xls|csv|tsv)$/i.test(file.name)) {
+      setWorkbook(null);
+      setSelectedSheet('');
       onToast(t.toastInvalidSpreadsheetExt, 'error');
       return;
     }
@@ -342,6 +382,8 @@ export function JsonlConverter({
     try {
       const parsed = await parseWorkbookFile(file);
       if (parsed.sheets.length === 0) {
+        setWorkbook(null);
+        setSelectedSheet('');
         onToast(t.toastNoValidSheets, 'error');
         return;
       }
@@ -349,6 +391,8 @@ export function JsonlConverter({
       setSelectedSheet(parsed.sheets[0].name);
       onToast(t.toastParsedWorkbook(parsed.fileName, parsed.sheets.length), 'info');
     } catch (err) {
+      setWorkbook(null);
+      setSelectedSheet('');
       onToast(
         t.toastParseWorkbookFailed(err instanceof Error ? err.message : undefined),
         'error'
@@ -805,6 +849,19 @@ export function JsonlConverter({
                   )}
                 </p>
               )}
+              {(tableResult.summary.reconciliation?.missingRequestIdCount ?? 0) > 0 && (
+                <p
+                  role="status"
+                  className="mt-1.5 flex items-center gap-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {t.batchMissingRequestIdWarning(
+                      tableResult.summary.reconciliation?.missingRequestIdCount ?? 0
+                    )}
+                  </span>
+                </p>
+              )}
             </div>
           </section>
 
@@ -965,6 +1022,13 @@ export function JsonlConverter({
                           <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-semibold text-violet-700 dark:text-violet-300">
                             {t.batchSummaryOrphans(
                               tableResult.summary.reconciliation.orphanResponseCount
+                            )}
+                          </span>
+                        )}
+                        {(tableResult.summary.reconciliation.missingRequestIdCount ?? 0) > 0 && (
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                            {t.batchMissingRequestIdWarning(
+                              tableResult.summary.reconciliation.missingRequestIdCount ?? 0
                             )}
                           </span>
                         )}
@@ -1246,6 +1310,24 @@ export function JsonlConverter({
                 <span>{skippedSummaryText}</span>
               </div>
             )}
+            {unsafeJsonlPrecisionNums.length > 0 && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t.unsafeIntWarning(unsafeJsonlPrecisionNums.length)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleProtectJsonlPrecision}
+                  className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
+                >
+                  {t.protectLongIdsBtn}
+                </button>
+              </div>
+            )}
           </section>
 
           <section className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm lg:min-h-0">
@@ -1373,6 +1455,24 @@ export function JsonlConverter({
                 error={jsonToJsonlResult.error}
               />
             </div>
+            {unsafeJsonSourcePrecisionNums.length > 0 && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t.unsafeIntWarning(unsafeJsonSourcePrecisionNums.length)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleProtectJsonSourcePrecision}
+                  className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
+                >
+                  {t.protectLongIdsBtn}
+                </button>
+              </div>
+            )}
           </section>
 
           <section className="flex min-h-[360px] flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-sm lg:min-h-0">
