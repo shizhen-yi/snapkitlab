@@ -21,6 +21,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { Translations } from '../i18n/translations';
 import type { ParsedWorkbook } from '../types';
 import {
+  detectMalformedCsvQuotes,
   parseDelimitedTextToWorkbook,
   parseWorkbookFile,
 } from '../utils/excelJson';
@@ -105,6 +106,22 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
   const [ignoreEmptyVsNull, setIgnoreEmptyVsNull] = useState<boolean>(
     DEFAULT_TABLE_DIFF_OPTIONS.ignoreEmptyVsNull
   );
+  const [includeAddedRemovedColumns, setIncludeAddedRemovedColumns] = useState<boolean>(false);
+
+  const quoteWarningA = useMemo(
+    () =>
+      sideA.mode === 'paste' && sideA.pasteText.trim()
+        ? detectMalformedCsvQuotes(sideA.pasteText)
+        : { hasUnclosedQuote: false, firstMalformedLine: null },
+    [sideA.mode, sideA.pasteText]
+  );
+  const quoteWarningB = useMemo(
+    () =>
+      sideB.mode === 'paste' && sideB.pasteText.trim()
+        ? detectMalformedCsvQuotes(sideB.pasteText)
+        : { hasUnclosedQuote: false, firstMalformedLine: null },
+    [sideB.mode, sideB.pasteText]
+  );
 
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -130,6 +147,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
       ignoreCase,
       normalizeNumericStrings,
       ignoreEmptyVsNull,
+      includeAddedRemovedColumns,
     }),
     [
       effectiveKeyColumns,
@@ -137,6 +155,7 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
       ignoreCase,
       normalizeNumericStrings,
       ignoreEmptyVsNull,
+      includeAddedRemovedColumns,
     ]
   );
 
@@ -712,6 +731,21 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
             />
             <span>{t.diffRuleEmptyNull}</span>
           </label>
+
+          {(summary.addedColumns.length > 0 || summary.removedColumns.length > 0) && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+              <input
+                type="checkbox"
+                checked={includeAddedRemovedColumns}
+                onChange={(e) => {
+                  setIncludeAddedRemovedColumns(e.target.checked);
+                  setPage(1);
+                }}
+                className="h-3.5 w-3.5 rounded accent-amber-500"
+              />
+              <span>{t.diffRuleIncludeExtraCols}</span>
+            </label>
+          )}
         </div>
       </div>
 
@@ -770,8 +804,25 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
           summary.normalizedNumericMatches > 0 ||
           summary.duplicateKeysACount + summary.duplicateKeysBCount > 0 ||
           summary.addedColumns.length > 0 ||
-          summary.removedColumns.length > 0) && (
+          summary.removedColumns.length > 0 ||
+          summary.emptyKeyRowCount > 0 ||
+          quoteWarningA.hasUnclosedQuote ||
+          quoteWarningB.hasUnclosedQuote) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-indigo-500/[0.04] px-3 py-1.5 font-mono text-[11px]">
+            {summary.emptyKeyRowCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                <AlertTriangle className="h-3 w-3" />
+                {t.diffEmptyKeyWarning(summary.emptyKeyRowCount)}
+              </span>
+            )}
+            {(quoteWarningA.hasUnclosedQuote || quoteWarningB.hasUnclosedQuote) && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                <AlertTriangle className="h-3 w-3" />
+                {t.csvMalformedQuoteWarning(
+                  quoteWarningA.firstMalformedLine ?? quoteWarningB.firstMalformedLine
+                )}
+              </span>
+            )}
             {summary.dirtyCellsCleaned > 0 && (
               <span className="inline-flex items-center gap-1 rounded bg-teal-500/15 px-2 py-0.5 font-semibold text-teal-700 dark:text-teal-300">
                 <Sparkles className="h-3 w-3" />
@@ -801,6 +852,19 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
               <span className="rounded bg-rose-500/15 px-2 py-0.5 text-rose-700 dark:text-rose-300">
                 {t.diffStatRemovedCols(summary.removedColumns.join(', '))}
               </span>
+            )}
+            {summary.extraColumnValueCount > 0 && !includeAddedRemovedColumns && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIncludeAddedRemovedColumns(true);
+                  setPage(1);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 underline decoration-dotted hover:bg-amber-500/25 dark:text-amber-300"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                {t.diffStatExtraColValues(summary.extraColumnValueCount)}
+              </button>
             )}
           </div>
         )}

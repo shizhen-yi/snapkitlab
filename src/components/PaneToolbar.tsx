@@ -28,6 +28,8 @@ interface PaneToolbarProps {
   hidePaste?: boolean;
   hideUpload?: boolean;
   hideSample?: boolean;
+  disableOutputActions?: boolean;
+  staleBlockedMessage?: string;
 }
 
 const BADGE_CLASSES = {
@@ -56,11 +58,17 @@ export function PaneToolbar({
   hidePaste = false,
   hideUpload = false,
   hideSample = false,
+  disableOutputActions = false,
+  staleBlockedMessage,
 }: PaneToolbarProps) {
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleCopy = async () => {
+    if (disableOutputActions) {
+      onToast?.(staleBlockedMessage ?? t.staleOutputBlockedToast, 'error');
+      return;
+    }
     if (!value) {
       onToast?.(t.toastEmptyCopy, 'info');
       return;
@@ -172,9 +180,9 @@ export function PaneToolbar({
         <button
           type="button"
           onClick={handleCopy}
-          disabled={!value}
+          disabled={!value || disableOutputActions}
           className={actionBtnClass}
-          title={t.actionCopyTitle}
+          title={disableOutputActions ? (staleBlockedMessage ?? t.staleOutputBlockedToast) : t.actionCopyTitle}
         >
           {copied ? (
             <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -187,10 +195,16 @@ export function PaneToolbar({
         {onDownload && (
           <button
             type="button"
-            onClick={onDownload}
-            disabled={!value}
+            onClick={() => {
+              if (disableOutputActions) {
+                onToast?.(staleBlockedMessage ?? t.staleOutputBlockedToast, 'error');
+                return;
+              }
+              onDownload();
+            }}
+            disabled={!value || disableOutputActions}
             className={actionBtnClass}
-            title={t.actionDownloadTitle}
+            title={disableOutputActions ? (staleBlockedMessage ?? t.staleOutputBlockedToast) : t.actionDownloadTitle}
           >
             <Download className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{t.actionDownload}</span>

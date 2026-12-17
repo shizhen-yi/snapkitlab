@@ -13,15 +13,18 @@ export type AiJsonlFormat =
 export interface BatchReconciliationSummary {
   active: boolean;
   requestCount: number;
+  uniqueRequestCount: number;
   responseCount: number;
   errorFileCount: number;
   matchedCount: number;
   succeededCount: number;
+  needsReviewCount: number;
   failedCount: number;
   missingCount: number;
   orphanResponseCount: number;
   duplicateRequestCount: number;
   duplicateResponseCount: number;
+  statusConflictCount: number;
   retryableCount: number;
   requestError: ParseErrorInfo | null;
   errorFileError: ParseErrorInfo | null;
@@ -32,6 +35,7 @@ export interface AiJsonlSummary {
   detectedFormat: AiJsonlFormat;
   totalRecords: number;
   successCount: number;
+  needsReviewCount: number;
   errorCount: number;
   silentDropCount: number;
   totalPromptTokens: number;
@@ -347,6 +351,8 @@ function extractMessageContent(content: unknown): string {
 function extractOpenAiBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
+  needsReview: boolean;
+  reviewNote: string | null;
   silentDrop: boolean;
   promptTokens: number;
   completionTokens: number;
@@ -361,6 +367,7 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
 
   let assistantOutput: string | null = null;
   let finishReason: string | null = null;
+  const reviewReasons: string[] = [];
   const model: string | null = body && typeof body.model === 'string' ? body.model : null;
 
   // Chat Completions API shape
@@ -368,13 +375,27 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
     const first = body.choices[0];
     if (isRecord(first)) {
       if (isRecord(first.message)) {
-        assistantOutput = extractMessageContent(first.message.content);
+        const extractedText = extractMessageContent(first.message.content);
+        if (extractedText) {
+          assistantOutput = extractedText;
+        }
+        if (typeof first.message.refusal === 'string' && first.message.refusal.trim()) {
+          reviewReasons.push(`Refusal: ${first.message.refusal.trim()}`);
+        }
       } else if (typeof first.text === 'string') {
         assistantOutput = first.text;
       }
       if (typeof first.finish_reason === 'string') {
         finishReason = first.finish_reason;
+        if (finishReason === 'length') {
+          reviewReasons.push('Truncated (finish_reason: length — hit max_tokens)');
+        } else if (finishReason === 'content_filter') {
+          reviewReasons.push('Filtered (finish_reason: content_filter)');
+        }
       }
+    }
+    if (body.choices.length > 1) {
+      reviewReasons.push(`Multiple choices (${body.choices.length}; showing choice[0])`);
     }
   } else if (body && Array.isArray(body.output)) {
     // OpenAI Responses API shape
@@ -383,10 +404,24 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
       if (isRecord(outItem) && Array.isArray(outItem.content)) {
         const text = extractMessageContent(outItem.content);
         if (text) chunks.push(text);
+        for (const part of outItem.content) {
+          if (isRecord(part) && part.type === 'refusal' && typeof part.refusal === 'string' && part.refusal.trim()) {
+            reviewReasons.push(`Refusal: ${part.refusal.trim()}`);
+          }
+        }
       }
     }
     if (chunks.length > 0) assistantOutput = chunks.join('\n');
-    if (typeof body.status === 'string') finishReason = body.status;
+    if (typeof body.status === 'string') {
+      finishReason = body.status;
+      if (body.status === 'incomplete') {
+        const reason =
+          isRecord(body.incomplete_details) && typeof body.incomplete_details.reason === 'string'
+            ? body.incomplete_details.reason
+            : 'incomplete';
+        reviewReasons.push(`Incomplete (${reason})`);
+      }
+    }
   } else if (body && typeof body.output_text === 'string') {
     assistantOutput = body.output_text;
   }
@@ -430,6 +465,8 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = !silentDrop && !errorText && (statusCode === null || (statusCode >= 200 && statusCode < 300));
+  const reviewNote = reviewReasons.length > 0 ? reviewReasons.join('; ') : null;
+  const needsReview = ok && reviewReasons.length > 0;
   const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
 
   return {
@@ -443,8 +480,11 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
       completion_tokens: completionTokens || null,
       total_tokens: totalTokens || null,
       error: errorText,
+      review_note: reviewNote,
     },
     ok,
+    needsReview,
+    reviewNote,
     silentDrop,
     promptTokens,
     completionTokens,
@@ -456,6 +496,8 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
 function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
+  needsReview: boolean;
+  reviewNote: string | null;
   silentDrop: boolean;
   promptTokens: number;
   completionTokens: number;
@@ -470,6 +512,13 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   const stopReason =
     message && typeof message.stop_reason === 'string' ? message.stop_reason : null;
   const assistantOutput = message ? extractMessageContent(message.content) : null;
+
+  const reviewReasons: string[] = [];
+  if (stopReason === 'max_tokens') {
+    reviewReasons.push('Truncated (stop_reason: max_tokens)');
+  } else if (stopReason === 'refusal') {
+    reviewReasons.push('Refusal (stop_reason: refusal)');
+  }
 
   const usage = message && isRecord(message.usage) ? message.usage : null;
   const promptTokens =
@@ -489,6 +538,8 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = resultType === 'succeeded' && !errorText;
+  const reviewNote = reviewReasons.length > 0 ? reviewReasons.join('; ') : null;
+  const needsReview = ok && reviewReasons.length > 0;
   const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
 
   return {
@@ -502,8 +553,11 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
       output_tokens: completionTokens || null,
       total_tokens: totalTokens || null,
       error: errorText,
+      review_note: reviewNote,
     },
     ok,
+    needsReview,
+    reviewNote,
     silentDrop: false,
     promptTokens,
     completionTokens,
@@ -526,6 +580,8 @@ function extractGeminiPartsText(parts: unknown): string {
 function extractGeminiBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
+  needsReview: boolean;
+  reviewNote: string | null;
   silentDrop: boolean;
   promptTokens: number;
   completionTokens: number;
@@ -543,6 +599,7 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
 
   let assistantOutput: string | null = null;
   let finishReason: string | null = null;
+  const reviewReasons: string[] = [];
 
   if (response && Array.isArray(response.candidates) && response.candidates.length > 0) {
     const first = response.candidates[0];
@@ -553,8 +610,30 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
       }
       if (typeof first.finishReason === 'string') {
         finishReason = first.finishReason;
+        if (finishReason === 'MAX_TOKENS') {
+          reviewReasons.push('Truncated (finishReason: MAX_TOKENS)');
+        } else if (
+          finishReason === 'SAFETY' ||
+          finishReason === 'RECITATION' ||
+          finishReason === 'PROHIBITED_CONTENT' ||
+          finishReason === 'BLOCKLIST'
+        ) {
+          reviewReasons.push(`Filtered (finishReason: ${finishReason})`);
+        }
       }
     }
+    if (response.candidates.length > 1) {
+      reviewReasons.push(`Multiple candidates (${response.candidates.length}; showing candidate[0])`);
+    }
+  }
+
+  // Catch Gemini prompt-level safety blocks (`response.promptFeedback.blockReason`)
+  if (response && isRecord(response.promptFeedback) && typeof response.promptFeedback.blockReason === 'string') {
+    const blockReason = response.promptFeedback.blockReason;
+    if (!finishReason) {
+      finishReason = `BLOCKED_${blockReason}`;
+    }
+    reviewReasons.push(`Prompt blocked (promptFeedback: ${blockReason})`);
   }
 
   const usage = response && isRecord(response.usageMetadata) ? response.usageMetadata : null;
@@ -594,6 +673,8 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = !errorText && response !== null;
+  const reviewNote = reviewReasons.length > 0 ? reviewReasons.join('; ') : null;
+  const needsReview = ok && reviewReasons.length > 0;
   const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
 
   return {
@@ -607,8 +688,11 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
       completion_tokens: completionTokens || null,
       total_tokens: totalTokens || null,
       error: errorText,
+      review_note: reviewNote,
     },
     ok,
+    needsReview,
+    reviewNote,
     silentDrop: false,
     promptTokens,
     completionTokens,
@@ -697,6 +781,7 @@ export function extractAiJsonlDataset(
         detectedFormat,
         totalRecords: 0,
         successCount: 0,
+        needsReviewCount: 0,
         errorCount: 0,
         silentDropCount: 0,
         totalPromptTokens: 0,
@@ -716,6 +801,7 @@ export function extractAiJsonlDataset(
   ) {
     const rows: Record<string, unknown>[] = [];
     let successCount = 0;
+    let needsReviewCount = 0;
     let errorCount = 0;
     let silentDropCount = 0;
     let totalPromptTokens = 0;
@@ -732,13 +818,24 @@ export function extractAiJsonlDataset(
             ? extractGeminiBatchRow(rec)
             : extractOpenAiBatchRow(rec);
       rows.push(extracted.row);
-      if (extracted.ok) successCount++;
-      else errorCount++;
+      if (extracted.ok) {
+        successCount++;
+        if (extracted.needsReview) needsReviewCount++;
+      } else {
+        errorCount++;
+      }
       if (extracted.silentDrop) silentDropCount++;
       totalPromptTokens += extracted.promptTokens;
       totalCompletionTokens += extracted.completionTokens;
       totalTokens += extracted.totalTokens;
       estimatedCostUsd += extracted.estimatedCostUsd;
+    }
+
+    // Only keep `review_note` column when at least one record needs attention
+    if (needsReviewCount === 0) {
+      for (const r of rows) {
+        delete r.review_note;
+      }
     }
 
     return {
@@ -747,6 +844,7 @@ export function extractAiJsonlDataset(
         detectedFormat,
         totalRecords: items.length,
         successCount,
+        needsReviewCount,
         errorCount,
         silentDropCount,
         totalPromptTokens,
@@ -780,6 +878,7 @@ export function extractAiJsonlDataset(
         detectedFormat,
         totalRecords: items.length,
         successCount: validCount,
+        needsReviewCount: 0,
         errorCount: invalidCount,
         silentDropCount: 0,
         totalPromptTokens: 0,
@@ -803,6 +902,7 @@ export function extractAiJsonlDataset(
       detectedFormat: 'generic',
       totalRecords: items.length,
       successCount: items.length,
+      needsReviewCount: 0,
       errorCount: 0,
       silentDropCount: 0,
       totalPromptTokens: 0,
@@ -1039,15 +1139,18 @@ export function reconcileAiBatchDataset(
         reconciliation: {
           active: true,
           requestCount: 0,
+          uniqueRequestCount: 0,
           responseCount: outputItems.length,
           errorFileCount: 0,
           matchedCount: 0,
           succeededCount: base.summary.successCount,
+          needsReviewCount: base.summary.needsReviewCount,
           failedCount: base.summary.errorCount,
           missingCount: 0,
           orphanResponseCount: 0,
           duplicateRequestCount: 0,
           duplicateResponseCount: 0,
+          statusConflictCount: 0,
           retryableCount: 0,
           requestError: null,
           errorFileError: parsedErrFile.error,
@@ -1070,15 +1173,18 @@ export function reconcileAiBatchDataset(
         reconciliation: {
           active: true,
           requestCount: 0,
+          uniqueRequestCount: 0,
           responseCount: combinedResponseItems.length,
           errorFileCount: parsedErrFile.items.length,
           matchedCount: 0,
           succeededCount: merged.summary.successCount,
+          needsReviewCount: merged.summary.needsReviewCount,
           failedCount: merged.summary.errorCount,
           missingCount: 0,
           orphanResponseCount: 0,
           duplicateRequestCount: 0,
           duplicateResponseCount: 0,
+          statusConflictCount: 0,
           retryableCount: 0,
           requestError: null,
           errorFileError: null,
@@ -1099,15 +1205,18 @@ export function reconcileAiBatchDataset(
         reconciliation: {
           active: true,
           requestCount: 0,
+          uniqueRequestCount: 0,
           responseCount: combinedResponseItems.length,
           errorFileCount: parsedErrFile.items.length,
           matchedCount: 0,
           succeededCount: 0,
+          needsReviewCount: base.summary.needsReviewCount,
           failedCount: base.summary.errorCount,
           missingCount: 0,
           orphanResponseCount: 0,
           duplicateRequestCount: 0,
           duplicateResponseCount: 0,
+          statusConflictCount: 0,
           retryableCount: 0,
           requestError: parsedReq.error,
           errorFileError: null,
@@ -1159,6 +1268,8 @@ export function reconcileAiBatchDataset(
     customId: string;
     row: Record<string, unknown>;
     ok: boolean;
+    needsReview: boolean;
+    reviewNote: string | null;
     silentDrop: boolean;
     promptTokens: number;
     completionTokens: number;
@@ -1172,8 +1283,8 @@ export function reconcileAiBatchDataset(
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;
   let totalTokens = 0;
-  let totalOkResponses = 0;
   let totalErrResponses = 0;
+  let totalNeedsReview = 0;
   let silentDropCount = 0;
   let estimatedCostUsd = 0;
 
@@ -1197,13 +1308,15 @@ export function reconcileAiBatchDataset(
     totalTokens += extracted.totalTokens;
     estimatedCostUsd += extracted.estimatedCostUsd;
     if (extracted.silentDrop) silentDropCount++;
-    if (extracted.ok) totalOkResponses++;
-    else totalErrResponses++;
+    if (extracted.needsReview) totalNeedsReview++;
+    if (!extracted.ok) totalErrResponses++;
 
     const entry: ExtractedResponse = {
       customId,
       row: extracted.row,
       ok: extracted.ok,
+      needsReview: extracted.needsReview,
+      reviewNote: extracted.reviewNote,
       silentDrop: extracted.silentDrop,
       promptTokens: extracted.promptTokens,
       completionTokens: extracted.completionTokens,
@@ -1227,17 +1340,20 @@ export function reconcileAiBatchDataset(
   const hasAnySystemPrompt = parsedReq.requests.some((r) => Boolean(r.requestSystem));
   const hasAnyRequestModel = parsedReq.requests.some((r) => Boolean(r.requestModel));
   const hasAnyDuplicates = duplicateRequestCount > 0 || duplicateResponseCount > 0;
+  const hasAnyReviewNotes = totalNeedsReview > 0;
 
   const joinedRows: Record<string, unknown>[] = [];
   const retryLines: string[] = [];
 
   let matchedCount = 0;
   let succeededCount = 0;
+  let failedUniqueCount = 0;
+  let statusConflictCount = 0;
   let missingCount = 0;
 
   const buildRow = (
     customId: string,
-    matchStatus: 'ok' | 'failed' | 'missing_response' | 'orphan_response',
+    matchStatus: 'ok' | 'needs_review' | 'failed' | 'missing_response' | 'orphan_response',
     dupFlag: string | null,
     req: ParsedBatchRequest | null,
     res: ExtractedResponse | null
@@ -1277,6 +1393,10 @@ export function reconcileAiBatchDataset(
       row.error = res?.row.error ?? null;
     }
 
+    if (hasAnyReviewNotes) {
+      row.review_note = res?.reviewNote ?? null;
+    }
+
     return row;
   };
 
@@ -1302,8 +1422,16 @@ export function reconcileAiBatchDataset(
 
     matchedCount++;
     const isDupRes = resList.length > 1;
-    const dupFlag =
-      isDupReq && isDupRes
+    const anySucceeded = resList.some((r) => r.ok);
+    const anyFailed = resList.some((r) => !r.ok);
+    const hasStatusConflict = anySucceeded && anyFailed;
+    if (hasStatusConflict) {
+      statusConflictCount++;
+    }
+
+    const dupFlag = hasStatusConflict
+      ? 'status_conflict'
+      : isDupReq && isDupRes
         ? 'dup_both'
         : isDupReq
           ? 'dup_request'
@@ -1311,16 +1439,21 @@ export function reconcileAiBatchDataset(
             ? 'dup_response'
             : null;
 
-    const anySucceeded = resList.some((r) => r.ok);
     if (anySucceeded) {
       succeededCount++;
     } else {
+      failedUniqueCount++;
       retryLines.push(req.rawLine);
     }
 
     for (const res of resList) {
+      const rowStatus: 'ok' | 'needs_review' | 'failed' = !res.ok
+        ? 'failed'
+        : res.needsReview
+          ? 'needs_review'
+          : 'ok';
       joinedRows.push(
-        buildRow(customId, res.ok ? 'ok' : 'failed', dupFlag, req, res)
+        buildRow(customId, rowStatus, dupFlag, req, res)
       );
     }
   }
@@ -1344,8 +1477,10 @@ export function reconcileAiBatchDataset(
     summary: {
       detectedFormat: effectiveFormat,
       totalRecords: joinedRows.length,
-      successCount: totalOkResponses,
-      errorCount: totalErrResponses + missingCount,
+      // Deduped per-request counts prevent duplicate/orphan receipts from inflating success rates
+      successCount: succeededCount,
+      needsReviewCount: totalNeedsReview,
+      errorCount: failedUniqueCount + missingCount,
       silentDropCount,
       totalPromptTokens,
       totalCompletionTokens,
@@ -1356,15 +1491,18 @@ export function reconcileAiBatchDataset(
       reconciliation: {
         active: true,
         requestCount: parsedReq.requests.length,
+        uniqueRequestCount: orderedUniqueReqIds.length,
         responseCount: combinedResponseItems.length,
         errorFileCount: parsedErrFile.items.length,
         matchedCount,
         succeededCount,
+        needsReviewCount: totalNeedsReview,
         failedCount: totalErrResponses,
         missingCount,
         orphanResponseCount: orderedOrphanResponses.length,
         duplicateRequestCount,
         duplicateResponseCount,
+        statusConflictCount,
         retryableCount: retryLines.length,
         requestError: null,
         errorFileError: null,

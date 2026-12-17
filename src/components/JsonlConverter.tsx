@@ -28,7 +28,7 @@ import {
   SAMPLE_OPENAI_BATCH_JSONL,
   SAMPLE_OPENAI_BATCH_REQUEST_JSONL,
 } from '../utils/aiBatchJsonl';
-import { parseWorkbookFile } from '../utils/excelJson';
+import { countExcelTruncatedCells, parseWorkbookFile } from '../utils/excelJson';
 import {
   downloadTextFile,
   formatBytes,
@@ -184,6 +184,7 @@ export function JsonlConverter({
         detectedFormat: 'generic',
         totalRecords: 0,
         successCount: 0,
+        needsReviewCount: 0,
         errorCount: 0,
         silentDropCount: 0,
         totalPromptTokens: 0,
@@ -212,6 +213,11 @@ export function JsonlConverter({
   const visiblePreview = useMemo(
     () => filterPreviewColumns(tableResult.preview, activeColumns),
     [tableResult.preview, activeColumns]
+  );
+
+  const excelTruncationInfo = useMemo(
+    () => countExcelTruncatedCells(visiblePreview),
+    [visiblePreview]
   );
 
   // JSONL -> JSON options
@@ -948,6 +954,13 @@ export function JsonlConverter({
                             )}
                           </span>
                         )}
+                        {tableResult.summary.reconciliation.statusConflictCount > 0 && (
+                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
+                            {t.batchSummaryStatusConflict(
+                              tableResult.summary.reconciliation.statusConflictCount
+                            )}
+                          </span>
+                        )}
                         {tableResult.summary.reconciliation.orphanResponseCount > 0 && (
                           <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-semibold text-violet-700 dark:text-violet-300">
                             {t.batchSummaryOrphans(
@@ -979,6 +992,11 @@ export function JsonlConverter({
                           tableResult.summary.errorCount
                         )}
                       </span>
+                      {tableResult.summary.needsReviewCount > 0 && (
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                          {t.aiSummaryNeedsReview(tableResult.summary.needsReviewCount)}
+                        </span>
+                      )}
                       {tableResult.summary.silentDropCount > 0 && (
                         <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:text-rose-300">
                           {t.aiSummarySilentDrop(tableResult.summary.silentDropCount)}
@@ -1034,6 +1052,18 @@ export function JsonlConverter({
                     </span>
                   )}
                 </div>
+              </div>
+            )}
+
+            {excelTruncationInfo.cellCount > 0 && (
+              <div className="flex items-center gap-1.5 border-b border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {t.excelTruncationWarning(
+                    excelTruncationInfo.cellCount,
+                    excelTruncationInfo.maxLength
+                  )}
+                </span>
               </div>
             )}
 

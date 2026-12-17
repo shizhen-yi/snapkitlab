@@ -140,6 +140,7 @@ export function parseJsonlTableSync(
         detectedFormat: 'generic',
         totalRecords: 0,
         successCount: 0,
+        needsReviewCount: 0,
         errorCount: 0,
         silentDropCount: 0,
         totalPromptTokens: 0,

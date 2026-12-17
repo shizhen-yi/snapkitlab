@@ -16,7 +16,12 @@ import type {
   ThemeMode,
   YamlToJsonOptions,
 } from '../types';
-import { detectUnsafeIntegers, stringifyUnsafeIntegers } from '../utils/bigIntGuard';
+import {
+  detectUnsafePrecisionNumbers,
+  detectUnsafeYamlNumbers,
+  stringifyUnsafePrecisionNumbers,
+  stringifyUnsafeYamlNumbers,
+} from '../utils/bigIntGuard';
 import { downloadTextFile } from '../utils/fileHelpers';
 import { repairLenientJson } from '../utils/jsonRepair';
 import {
@@ -194,17 +199,41 @@ export function JsonYamlConverter({
     onToast(t.toastJsonMinified, 'info');
   };
 
-  const unsafeLongInts = useMemo(
-    () => (jsonError ? [] : detectUnsafeIntegers(jsonText, 10)),
-    [jsonText, jsonError]
+  const isJsonOutputStale = activeDirection === 'yaml-to-json' && Boolean(yamlError);
+  const isYamlOutputStale = activeDirection === 'json-to-yaml' && Boolean(jsonError);
+
+  const unsafeJsonNumbers = useMemo(
+    () =>
+      activeDirection === 'json-to-yaml' && !jsonError
+        ? detectUnsafePrecisionNumbers(jsonText, 10)
+        : [],
+    [activeDirection, jsonText, jsonError]
   );
 
-  const handleProtectLongIds = () => {
-    const res = stringifyUnsafeIntegers(jsonText);
+  const unsafeYamlNumbers = useMemo(
+    () =>
+      activeDirection === 'yaml-to-json' && !yamlError
+        ? detectUnsafeYamlNumbers(yamlText, 10)
+        : [],
+    [activeDirection, yamlText, yamlError]
+  );
+
+  const handleProtectJsonNumbers = () => {
+    const res = stringifyUnsafePrecisionNumbers(jsonText);
     if (res.count === 0) return;
     setActiveDirection('json-to-yaml');
     setJsonText(res.output);
     runJsonToYaml(res.output);
+    onToast(t.toastLongIdsProtected(res.count), 'info');
+  };
+
+  const handleProtectYamlNumbers = () => {
+    // Quote unrounded numbers directly in the raw YAML source so original digits are never lost!
+    const res = stringifyUnsafeYamlNumbers(yamlText);
+    if (res.count === 0) return;
+    setActiveDirection('yaml-to-json');
+    setYamlText(res.output);
+    runYamlToJson(res.output);
     onToast(t.toastLongIdsProtected(res.count), 'info');
   };
 
@@ -299,8 +328,21 @@ export function JsonYamlConverter({
           )}
           <PaneToolbar
             title="JSON"
-            badgeText={activeDirection === 'json-to-yaml' ? t.badgeSource : t.badgeOutput}
-            badgeColor={activeDirection === 'json-to-yaml' ? 'indigo' : 'emerald'}
+            badgeText={
+              isJsonOutputStale
+                ? t.badgeStaleOutput
+                : activeDirection === 'json-to-yaml'
+                  ? t.badgeSource
+                  : t.badgeOutput
+            }
+            badgeColor={
+              isJsonOutputStale
+                ? 'amber'
+                : activeDirection === 'json-to-yaml'
+                  ? 'indigo'
+                  : 'emerald'
+            }
+            disableOutputActions={isJsonOutputStale}
             value={jsonText}
             t={t}
             acceptFileTypes=".json,.yaml,.yml"
@@ -352,15 +394,15 @@ export function JsonYamlConverter({
               error={jsonError}
             />
           </div>
-          {unsafeLongInts.length > 0 && (
+          {unsafeJsonNumbers.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
               <span className="inline-flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>{t.unsafeIntWarning(unsafeLongInts.length)}</span>
+                <span>{t.unsafeIntWarning(unsafeJsonNumbers.length)}</span>
               </span>
               <button
                 type="button"
-                onClick={handleProtectLongIds}
+                onClick={handleProtectJsonNumbers}
                 className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
               >
                 {t.protectLongIdsBtn}
@@ -571,8 +613,21 @@ export function JsonYamlConverter({
           )}
           <PaneToolbar
             title="YAML"
-            badgeText={activeDirection === 'yaml-to-json' ? t.badgeSource : t.badgeOutput}
-            badgeColor={activeDirection === 'yaml-to-json' ? 'indigo' : 'emerald'}
+            badgeText={
+              isYamlOutputStale
+                ? t.badgeStaleOutput
+                : activeDirection === 'yaml-to-json'
+                  ? t.badgeSource
+                  : t.badgeOutput
+            }
+            badgeColor={
+              isYamlOutputStale
+                ? 'amber'
+                : activeDirection === 'yaml-to-json'
+                  ? 'indigo'
+                  : 'emerald'
+            }
+            disableOutputActions={isYamlOutputStale}
             value={yamlText}
             t={t}
             acceptFileTypes=".yaml,.yml,.json"
@@ -611,6 +666,21 @@ export function JsonYamlConverter({
               error={yamlError}
             />
           </div>
+          {unsafeYamlNumbers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>{t.unsafeIntWarning(unsafeYamlNumbers.length)}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleProtectYamlNumbers}
+                className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
+              >
+                {t.protectLongIdsBtn}
+              </button>
+            </div>
+          )}
         </section>
       </div>
     </div>

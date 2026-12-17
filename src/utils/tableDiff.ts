@@ -17,6 +17,8 @@ export interface TableDiffOptions {
   normalizeNumericStrings: boolean;
   /** Treat null, undefined, and empty string "" as equal. */
   ignoreEmptyVsNull: boolean;
+  /** Also diff columns that only exist in Table A or Table B (e.g. an added `refund` column). */
+  includeAddedRemovedColumns?: boolean;
 }
 
 export const DEFAULT_TABLE_DIFF_OPTIONS: TableDiffOptions = {
@@ -25,6 +27,7 @@ export const DEFAULT_TABLE_DIFF_OPTIONS: TableDiffOptions = {
   ignoreCase: false,
   normalizeNumericStrings: true,
   ignoreEmptyVsNull: true,
+  includeAddedRemovedColumns: false,
 };
 
 export interface CellDiffDetail {
@@ -67,6 +70,8 @@ export interface TableDiffSummary {
   removedColumns: string[];
   allColumns: string[];
   usedKeyColumns: string[];
+  extraColumnValueCount: number;
+  emptyKeyRowCount: number;
 }
 
 export interface TableDiffResult {
@@ -147,10 +152,25 @@ export function cleanDirtyString(raw: string): { cleaned: string; wasDirty: bool
 }
 
 /**
+ * Arbitrary-precision decimal canonicalization using pure string operations
+ * (zero IEEE-754 floating-point rounding even for 17+ digit amounts or 19-digit IDs).
+ */
+function canonicalizeDecimalString(raw: string): string | null {
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw)) return null;
+  const negative = raw.startsWith('-');
+  const unsigned = raw.replace(/^[+-]/, '');
+  const [rawInt, rawFrac = ''] = unsigned.split('.');
+  const intPart = rawInt.replace(/^0+(?=\d)/, '') || '0';
+  const fracPart = rawFrac.replace(/0+$/, '');
+  if (intPart === '0' && fracPart === '') return '0';
+  return `${negative ? '-' : ''}${intPart}${fracPart ? '.' + fracPart : ''}`;
+}
+
+/**
  * Parses a canonical numeric string representation without losing precision on
- * 16+ digit integer IDs (e.g. "00012345678901234567" -> "12345678901234567").
+ * 16+ digit integer IDs or high-precision financial decimals (e.g. 123456789012345.68).
  * Handles leading zeros ("00482" -> "482"), US thousands ("1,250.00" -> "1250"),
- * and European 1-2 decimal commas ("12,50" -> "12.5").
+ * European thousands+decimal ("1.234,56" -> "1234.56"), and European decimals ("12,50" -> "12.5").
  */
 export function tryCanonicalNumericString(value: unknown): string | null {
   if (typeof value === 'number') {
@@ -162,32 +182,24 @@ export function tryCanonicalNumericString(value: unknown): string | null {
   const s = value.replace(DIRTY_INVISIBLE_REGEX, ' ').trim();
   if (!s) return null;
 
-  // Standard integer or decimal (may have leading zeros like "00482")
+  // Standard integer or decimal (arbitrary precision via pure string canonicalization)
   if (/^[+-]?\d+(?:\.\d+)?$/.test(s)) {
-    // Integer with > 15 digits: normalize via string to avoid IEEE-754 precision loss
-    if (!s.includes('.') && s.replace(/^[+-]/, '').length > 15) {
-      const negative = s.startsWith('-');
-      const digits = s.replace(/^[+-]/, '').replace(/^0+(?=\d)/, '');
-      if (digits === '0') return '0';
-      return negative ? `-${digits}` : digits;
-    }
-    const num = Number(s);
-    if (!Number.isFinite(num)) return null;
-    return Object.is(num, -0) ? '0' : String(num);
+    return canonicalizeDecimalString(s);
   }
 
   // US thousands-separated format (e.g. "1,250.00" or "-12,345")
   if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s)) {
-    const num = Number(s.replace(/,/g, ''));
-    if (!Number.isFinite(num)) return null;
-    return Object.is(num, -0) ? '0' : String(num);
+    return canonicalizeDecimalString(s.replace(/,/g, ''));
+  }
+
+  // European thousands + decimal comma format (e.g. "1.234,56" -> "1234.56")
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(s)) {
+    return canonicalizeDecimalString(s.replace(/\./g, '').replace(',', '.'));
   }
 
   // European decimal comma with 1-2 fractional digits (e.g. "12,50", "49,9")
   if (/^[+-]?\d+,\d{1,2}$/.test(s)) {
-    const num = Number(s.replace(',', '.'));
-    if (!Number.isFinite(num)) return null;
-    return Object.is(num, -0) ? '0' : String(num);
+    return canonicalizeDecimalString(s.replace(',', '.'));
   }
 
   return null;
@@ -201,9 +213,13 @@ const KEY_NAME_PRIORITY: RegExp[] = [
   /^(?:email|邮箱|phone|mobile|手机号)$/i,
 ];
 
+const NON_KEY_MEASURE_PATTERN =
+  /^(?:amount|total|price|unit_?price|cost|fee|qty|quantity|count|sum|balance|refund|tax|discount|rate|score|金额|总价|单价|数量|费用|退款|余额|税额)$/i;
+
 /**
  * Automatically recommends the strongest shared primary key column based on
- * column naming conventions and uniqueness ratio in Table A.
+ * column naming conventions and uniqueness ratio in Table A, while avoiding
+ * picking numeric measure columns (like `amount` or `price`) over an ID column.
  */
 export function suggestKeyColumns(
   tableA: SimpleTableInput,
@@ -230,7 +246,7 @@ export function suggestKeyColumns(
     return { ratio: seen.size / nonEmpty, nonEmpty };
   };
 
-  // 1. Check naming patterns with high uniqueness (>= 80% unique and >= 80% populated)
+  // 1. Check explicit ID naming patterns with high uniqueness (>= 80% unique and >= 80% populated)
   for (const pattern of KEY_NAME_PRIORITY) {
     for (const col of shared) {
       if (!pattern.test(col.trim())) continue;
@@ -241,10 +257,11 @@ export function suggestKeyColumns(
     }
   }
 
-  // 2. Fallback: highest-uniqueness shared column (>= 90% unique)
+  // 2. Fallback: highest-uniqueness non-measure shared column (>= 90% unique)
   let bestCol: string | null = null;
   let bestScore = -1;
   for (const col of shared) {
+    if (NON_KEY_MEASURE_PATTERN.test(col.trim())) continue;
     const stats = calcUniqueness(col);
     if (stats.nonEmpty >= sampleRows.length * 0.8 && stats.ratio >= 0.9) {
       if (stats.ratio > bestScore) {
@@ -254,6 +271,18 @@ export function suggestKeyColumns(
     }
   }
   if (bestCol) return [bestCol];
+
+  // 3. Even if an explicit ID column has some blank values (e.g. partial order_id),
+  // prefer it over numeric measure columns like `amount` so amount changes don't look like add/delete.
+  for (const pattern of KEY_NAME_PRIORITY) {
+    for (const col of shared) {
+      if (!pattern.test(col.trim())) continue;
+      const stats = calcUniqueness(col);
+      if (stats.nonEmpty > 0) {
+        return [col];
+      }
+    }
+  }
 
   return [shared[0]];
 }
@@ -441,7 +470,10 @@ export function diffTables(
     (col) => aColSet.has(col) && bColSet.has(col)
   );
   const keyColSet = new Set(validKeyColumns);
-  const compareColumns = sharedColumns.filter((c) => !keyColSet.has(c));
+  const baseCompareColumns = sharedColumns.filter((c) => !keyColSet.has(c));
+  const compareColumns = options.includeAddedRemovedColumns
+    ? [...baseCompareColumns, ...removedColumns, ...addedColumns]
+    : baseCompareColumns;
 
   const results: DiffRowResult[] = [];
   let unchangedCount = 0;
@@ -453,6 +485,41 @@ export function diffTables(
   let duplicateKeysBCount = 0;
   let dirtyCellsCleaned = 0;
   let normalizedNumericMatches = 0;
+  let extraColumnValueCount = 0;
+  let emptyKeyRowCount = 0;
+
+  if (addedColumns.length > 0 || removedColumns.length > 0) {
+    for (const row of tableB.rows) {
+      for (const col of addedColumns) {
+        const val = Object.hasOwn(row, col) ? row[col] : null;
+        if (val !== null && val !== undefined && String(val).trim() !== '') {
+          extraColumnValueCount++;
+        }
+      }
+    }
+    for (const row of tableA.rows) {
+      for (const col of removedColumns) {
+        const val = Object.hasOwn(row, col) ? row[col] : null;
+        if (val !== null && val !== undefined && String(val).trim() !== '') {
+          extraColumnValueCount++;
+        }
+      }
+    }
+  }
+
+  if (validKeyColumns.length > 0) {
+    const countEmptyKeys = (rows: Record<string, unknown>[]) => {
+      for (const row of rows) {
+        const allEmpty = validKeyColumns.every((col) => {
+          const val = Object.hasOwn(row, col) ? row[col] : null;
+          return formatCellForDisplay(val).trim() === '';
+        });
+        if (allEmpty) emptyKeyRowCount++;
+      }
+    };
+    countEmptyKeys(tableA.rows);
+    countEmptyKeys(tableB.rows);
+  }
 
   const compareRowPair = (
     id: string,
@@ -702,6 +769,8 @@ export function diffTables(
       removedColumns,
       allColumns,
       usedKeyColumns: validKeyColumns,
+      extraColumnValueCount,
+      emptyKeyRowCount,
     },
     rows: results,
   };

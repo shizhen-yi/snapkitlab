@@ -254,6 +254,18 @@ export interface Translations {
   diffColStatus: string;
   diffColRow: string;
   diffDemoLoaded: string;
+  // v1.2.1 data-integrity & reliability warnings
+  badgeStaleOutput: string;
+  staleOutputBlockedToast: string;
+  csvMalformedQuoteWarning: (line: number | null) => string;
+  excelTruncationWarning: (cellCount: number, maxLen: number) => string;
+  flattenCollisionNotice: (count: number) => string;
+  unflattenConflictNotice: (keys: string) => string;
+  diffRuleIncludeExtraCols: string;
+  diffStatExtraColValues: (n: number) => string;
+  diffEmptyKeyWarning: (n: number) => string;
+  aiSummaryNeedsReview: (n: number) => string;
+  batchSummaryStatusConflict: (n: number) => string;
 }
 
 const en: Translations = {
@@ -519,6 +531,23 @@ const en: Translations = {
   diffColStatus: 'Status',
   diffColRow: 'Row',
   diffDemoLoaded: 'Loaded realistic ERP vs Warehouse demo pair (with CHAR(160), 00482 vs 482, and duplicate key)',
+  badgeStaleOutput: 'Stale (Fix Source Error)',
+  staleOutputBlockedToast: 'Source pane has a syntax error — fix it before copying or downloading output',
+  csvMalformedQuoteWarning: (line) =>
+    line
+      ? `Malformed or unclosed double quote detected near line ${line} — rows may have merged. Please verify your source CSV.`
+      : 'Malformed or unclosed double quote detected — rows may have merged. Please verify your source CSV.',
+  excelTruncationWarning: (cellCount, maxLen) =>
+    `${cellCount} cell(s) exceed Excel's 32,767-char limit (max ${maxLen.toLocaleString()} chars). .xlsx export will truncate; use .csv to keep full text.`,
+  flattenCollisionNotice: (count) =>
+    `Auto-preserved ${count} dotted-key collision(s) (e.g. "a.b" vs a.b) under disambiguated column(s) so no data is lost.`,
+  unflattenConflictNotice: (keys) =>
+    `Preserved conflicting scalar/nested path(s) (${keys}) as literal keys so no data is overwritten.`,
+  diffRuleIncludeExtraCols: 'Compare Added / Removed Columns',
+  diffStatExtraColValues: (n) => `${n} non-empty cell(s) in added/removed columns`,
+  diffEmptyKeyWarning: (n) => `${n} row(s) have empty Match Key values — double-check your selected key column.`,
+  aiSummaryNeedsReview: (n) => `${n} needs review (truncated/filtered/refusal)`,
+  batchSummaryStatusConflict: (n) => `${n} status conflict`,
 };
 
 const zh: Translations = {
@@ -780,6 +809,23 @@ const zh: Translations = {
   diffColStatus: '状态',
   diffColRow: '行号',
   diffDemoLoaded: '已加载 ERP vs 仓库出货对账示例（含 CHAR(160) 隐形空格、00482 与 482、重复主键）',
+  badgeStaleOutput: '已过期（请先修复源错误）',
+  staleOutputBlockedToast: '源文本存在语法错误，请先修复后再复制或下载转换结果',
+  csvMalformedQuoteWarning: (line) =>
+    line
+      ? `第 ${line} 行附近检测到未闭合或异常双引号，后续行可能已被合并，请复查源 CSV 格式。`
+      : '检测到未闭合或异常双引号，后续行可能已被合并，请复查源 CSV 格式。',
+  excelTruncationWarning: (cellCount, maxLen) =>
+    `检测到 ${cellCount} 个单元格超过 Excel 32,767 字符上限（最长 ${maxLen.toLocaleString()} 字符），导出 .xlsx 将截断，建议改导 .csv 保留全文。`,
+  flattenCollisionNotice: (count) =>
+    `检测到 ${count} 处点号字段冲突（如 "a.b" 与 a.b），已自动拆列保真，绝不静默覆盖数据。`,
+  unflattenConflictNotice: (keys) =>
+    `检测到标量与嵌套路径冲突（${keys}），已自动保留原字段不覆盖。`,
+  diffRuleIncludeExtraCols: '将新增/删除列纳入差异比对',
+  diffStatExtraColValues: (n) => `新增/删除列含 ${n} 处非空业务值`,
+  diffEmptyKeyWarning: (n) => `当前主键列有 ${n} 行空值，请核对主键选择是否正确。`,
+  aiSummaryNeedsReview: (n) => `${n} 条待复核（截断/拦截/拒答）`,
+  batchSummaryStatusConflict: (n) => `${n} 条状态冲突`,
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = { en, zh };

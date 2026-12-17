@@ -106,6 +106,23 @@ function setOwnCell(
   });
 }
 
+function setUniqueOwnCell(
+  target: Record<string, CellValue>,
+  preferredKey: string,
+  value: CellValue
+): boolean {
+  if (!Object.hasOwn(target, preferredKey)) {
+    setOwnCell(target, preferredKey, value);
+    return false;
+  }
+  let idx = 2;
+  while (Object.hasOwn(target, `${preferredKey} [${idx}]`)) {
+    idx++;
+  }
+  setOwnCell(target, `${preferredKey} [${idx}]`, value);
+  return true;
+}
+
 export function flattenObject(
   input: Record<string, unknown>,
   prefix = '',
@@ -113,7 +130,7 @@ export function flattenObject(
 ): Record<string, CellValue> {
   const keys = Object.keys(input);
   if (keys.length === 0 && prefix) {
-    setOwnCell(target, prefix, '{}');
+    setUniqueOwnCell(target, prefix, '{}');
     return target;
   }
 
@@ -123,10 +140,45 @@ export function flattenObject(
     if (isPlainObject(val)) {
       flattenObject(val, nextKey, target);
     } else {
-      setOwnCell(target, nextKey, normalizeCellValue(val));
+      setUniqueOwnCell(target, nextKey, normalizeCellValue(val));
     }
   }
   return target;
+}
+
+/**
+ * Detects whether any flattened row had a dotted-key collision
+ * (e.g. literal `"a.b"` alongside nested `{ a: { b: ... } }`) that was auto-preserved
+ * under a disambiguated column such as `a.b [2]`.
+ */
+export function countFlattenKeyCollisions(rawItems: unknown[]): number {
+  let collisions = 0;
+  const visit = (obj: Record<string, unknown>, prefix: string, seen: Set<string>) => {
+    const keys = Object.keys(obj);
+    if (keys.length === 0 && prefix) {
+      if (seen.has(prefix)) collisions++;
+      else seen.add(prefix);
+      return;
+    }
+    for (const key of keys) {
+      const nextKey = prefix ? `${prefix}.${key}` : key;
+      const val = obj[key];
+      if (isPlainObject(val)) {
+        visit(val, nextKey, seen);
+      } else if (seen.has(nextKey)) {
+        collisions++;
+      } else {
+        seen.add(nextKey);
+      }
+    }
+  };
+
+  for (const item of rawItems) {
+    if (isPlainObject(item)) {
+      visit(item, '', new Set<string>());
+    }
+  }
+  return collisions;
 }
 
 function shallowSerializeObject(input: Record<string, unknown>): Record<string, CellValue> {
@@ -205,6 +257,24 @@ export function jsonToTableData(
 
 export const EXCEL_MAX_CELL_CHARS = 32767;
 const TRUNCATION_SUFFIX = '...[truncated]';
+
+export function countExcelTruncatedCells(preview: TablePreviewData): {
+  cellCount: number;
+  maxLength: number;
+} {
+  let cellCount = 0;
+  let maxLength = 0;
+  for (const row of preview.rows) {
+    for (const col of preview.columns) {
+      const val = Object.hasOwn(row, col) ? row[col] : null;
+      if (typeof val === 'string' && val.length > EXCEL_MAX_CELL_CHARS) {
+        cellCount++;
+        if (val.length > maxLength) maxLength = val.length;
+      }
+    }
+  }
+  return { cellCount, maxLength };
+}
 
 export function truncateExcelCellString(value: CellValue): CellValue {
   if (typeof value === 'string' && value.length > EXCEL_MAX_CELL_CHARS) {
@@ -551,16 +621,104 @@ export function detectDelimitedSeparator(text: string): ',' | ';' | '\t' {
   return ',';
 }
 
+export interface CsvQuoteDiagnostic {
+  hasUnclosedQuote: boolean;
+  firstMalformedLine: number | null;
+}
+
+/**
+ * Validates RFC-4180 double-quote balancing on raw CSV/TSV text so malformed unclosed
+ * quotes (which silently merge following rows) trigger an explicit warning, while
+ * valid multiline quoted fields (`"line1\nline2"`) pass cleanly with zero false positives.
+ */
+export function detectMalformedCsvQuotes(
+  rawText: string,
+  delimiter?: ',' | ';' | '\t'
+): CsvQuoteDiagnostic {
+  const text = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText;
+  if (!text.trim()) {
+    return { hasUnclosedQuote: false, firstMalformedLine: null };
+  }
+  const sep = delimiter ?? detectDelimitedSeparator(text);
+
+  let inQuotes = false;
+  let atFieldStart = true;
+  let currentLine = 1;
+  let openQuoteLine: number | null = null;
+  let firstMalformedLine: number | null = null;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        const next = i + 1 < text.length ? text[i + 1] : '';
+        if (next === '"') {
+          // Escaped quote "" inside quoted field
+          i++;
+          continue;
+        }
+        if (next === '' || next === sep || next === '\n' || next === '\r') {
+          inQuotes = false;
+          openQuoteLine = null;
+          atFieldStart = false;
+        } else if (firstMalformedLine === null) {
+          // Unexpected character immediately after closing quote
+          firstMalformedLine = currentLine;
+        }
+      } else if (ch === '\n') {
+        currentLine++;
+      }
+      continue;
+    }
+
+    if (ch === '"' && atFieldStart) {
+      inQuotes = true;
+      openQuoteLine = currentLine;
+      atFieldStart = false;
+    } else if (ch === sep) {
+      atFieldStart = true;
+    } else if (ch === '\n') {
+      currentLine++;
+      atFieldStart = true;
+    } else if (ch !== '\r') {
+      atFieldStart = false;
+    }
+  }
+
+  if (inQuotes) {
+    return {
+      hasUnclosedQuote: true,
+      firstMalformedLine: openQuoteLine ?? firstMalformedLine ?? currentLine,
+    };
+  }
+  if (firstMalformedLine !== null) {
+    return {
+      hasUnclosedQuote: true,
+      firstMalformedLine,
+    };
+  }
+  return { hasUnclosedQuote: false, firstMalformedLine: null };
+}
+
 function coerceDelimitedCell(val: unknown): unknown {
   if (typeof val !== 'string') return val;
   const trimmed = val.trim();
   if (trimmed === '') return val;
   if (trimmed === 'true') return true;
   if (trimmed === 'false') return false;
-  // Only coerce strict JS numbers (no commas, no leading zeros like "00123", <=15 integer digits so Snowflake IDs stay exact)
+  // Only coerce strict JS numbers with <=15 total significant digits so 16+ digit
+  // Snowflake IDs AND high-precision financial decimals (e.g. 99999999999999.99)
+  // never suffer silent IEEE-754 rounding.
   if (/^-?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/.test(trimmed)) {
-    const num = Number(trimmed);
-    if (Number.isFinite(num)) return num;
+    const unsigned = trimmed.startsWith('-') ? trimmed.slice(1) : trimmed;
+    const [intPart, fracPart = ''] = unsigned.split('.');
+    const normFrac = fracPart.replace(/0+$/, '');
+    const sigDigits = intPart === '0' ? normFrac.replace(/^0+/, '') : intPart + normFrac;
+    if (sigDigits.length <= 15) {
+      const num = Number(trimmed);
+      if (Number.isFinite(num)) return num;
+    }
   }
   return val;
 }
@@ -712,18 +870,88 @@ function restoreSerializedJsonValue(value: unknown): unknown {
   return value;
 }
 
+function setSafeObjectProp(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown
+): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Finds dotted-key prefix conflicts where a record has BOTH a non-null scalar value
+ * at path `k` (e.g. `user = "Tom"`) AND a descendant key `k.*` (e.g. `user.id = 1`).
+ */
+export function detectUnflattenPathConflicts(
+  rows: Record<string, unknown>[]
+): string[] {
+  const conflicts = new Set<string>();
+  const sampleLimit = Math.min(rows.length, 500);
+  for (let i = 0; i < sampleLimit; i++) {
+    const rec = rows[i];
+    const keys = Object.keys(rec);
+    for (const key of keys) {
+      const val = rec[key];
+      if (val === null || val === undefined || val === '') continue;
+      const prefix = `${key}.`;
+      if (keys.some((other) => other.startsWith(prefix))) {
+        conflicts.add(key);
+      }
+    }
+  }
+  return Array.from(conflicts);
+}
+
 export function unflattenRecord(record: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
+  const entries = Object.entries(record);
 
-  for (const [flatKey, rawValue] of Object.entries(record)) {
+  // Pre-detect scalar-vs-object prefix conflicts (e.g. `user: "Tom"` AND `user.id: 1`)
+  // so BOTH values are preserved losslessly regardless of column order!
+  const conflictedPrefixes = new Set<string>();
+  const allKeys = entries.map(([k]) => k);
+  for (const [k, rawV] of entries) {
+    const restored = restoreSerializedJsonValue(rawV);
+    if (restored === null || restored === undefined || restored === '') continue;
+    if (isPlainObject(restored)) continue;
+    const prefix = `${k}.`;
+    if (allKeys.some((other) => other.startsWith(prefix))) {
+      conflictedPrefixes.add(k);
+    }
+  }
+
+  for (const [flatKey, rawValue] of entries) {
     const value = restoreSerializedJsonValue(rawValue);
+
+    // If this key is part of a scalar-vs-nested conflict, keep it verbatim as a literal key
+    let hitsConflict = conflictedPrefixes.has(flatKey);
+    if (!hitsConflict && conflictedPrefixes.size > 0) {
+      for (const prefix of conflictedPrefixes) {
+        if (flatKey.startsWith(`${prefix}.`)) {
+          hitsConflict = true;
+          break;
+        }
+      }
+    }
+    if (hitsConflict) {
+      if (!FORBIDDEN_PROTO_KEYS.has(flatKey)) {
+        setSafeObjectProp(result, flatKey, value);
+      }
+      continue;
+    }
+
     const parts = flatKey.split('.');
     if (parts.length === 1) {
       if (!FORBIDDEN_PROTO_KEYS.has(flatKey)) {
         if (value === null && Object.hasOwn(result, flatKey) && isPlainObject(result[flatKey])) {
           continue;
         }
-        result[flatKey] = value;
+        setSafeObjectProp(result, flatKey, value);
       }
       continue;
     }
@@ -737,7 +965,7 @@ export function unflattenRecord(record: Record<string, unknown>): Record<string,
         break;
       }
       if (!Object.hasOwn(cursor, segment) || !isPlainObject(cursor[segment])) {
-        cursor[segment] = {};
+        setSafeObjectProp(cursor, segment, {});
       }
       cursor = cursor[segment] as Record<string, unknown>;
     }
@@ -746,7 +974,7 @@ export function unflattenRecord(record: Record<string, unknown>): Record<string,
       if (value === null && Object.hasOwn(cursor, leafKey) && isPlainObject(cursor[leafKey])) {
         continue;
       }
-      cursor[leafKey] = value;
+      setSafeObjectProp(cursor, leafKey, value);
     }
   }
 

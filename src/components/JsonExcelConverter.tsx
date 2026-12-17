@@ -19,11 +19,18 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Translations } from '../i18n/translations';
 import type { ParseErrorInfo, ParsedWorkbook, TablePreviewData, ThemeMode } from '../types';
-import { detectUnsafeIntegers, stringifyUnsafeIntegers } from '../utils/bigIntGuard';
+import {
+  detectUnsafePrecisionNumbers,
+  stringifyUnsafePrecisionNumbers,
+} from '../utils/bigIntGuard';
 import {
   SAMPLE_EXCEL_JSON,
+  countExcelTruncatedCells,
+  countFlattenKeyCollisions,
   detectDelimitedSeparator,
   detectEnvelopeArrayFields,
+  detectMalformedCsvQuotes,
+  detectUnflattenPathConflicts,
   exportMultiSheetXlsx,
   jsonToTableData,
   parseDelimitedTextToWorkbook,
@@ -132,8 +139,21 @@ export function JsonExcelConverter({
 
   const unsafeLongInts = useMemo(() => {
     if (jsonError || isLargePayload) return [];
-    return detectUnsafeIntegers(jsonInput, 10);
+    return detectUnsafePrecisionNumbers(jsonInput, 10);
   }, [jsonInput, jsonError, isLargePayload]);
+
+  const flattenCollisionCount = useMemo(() => {
+    if (!flattenNested || jsonError || isLargePayload || preview.rawRowCount === 0) return 0;
+    try {
+      const parsed: unknown = JSON.parse(
+        jsonInput.charCodeAt(0) === 0xfeff ? jsonInput.slice(1) : jsonInput
+      );
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      return countFlattenKeyCollisions(items);
+    } catch {
+      return 0;
+    }
+  }, [flattenNested, jsonError, isLargePayload, jsonInput, preview.rawRowCount]);
 
   const activeColumns = useMemo(() => {
     if (!selectedColumns) return preview.columns;
@@ -144,6 +164,11 @@ export function JsonExcelConverter({
   const visiblePreview = useMemo(
     () => filterPreviewColumns(preview, activeColumns),
     [preview, activeColumns]
+  );
+
+  const excelTruncationInfo = useMemo(
+    () => countExcelTruncatedCells(visiblePreview),
+    [visiblePreview]
   );
 
   const totalPages = Math.max(1, Math.ceil(visiblePreview.rawRowCount / pageSize));
@@ -170,6 +195,14 @@ export function JsonExcelConverter({
     [pastedDelimitedText]
   );
 
+  const pastedCsvQuoteDiag = useMemo(
+    () =>
+      pastedDelimitedText.trim()
+        ? detectMalformedCsvQuotes(pastedDelimitedText, pastedDetectedDelimiter ?? undefined)
+        : { hasUnclosedQuote: false, firstMalformedLine: null },
+    [pastedDelimitedText, pastedDetectedDelimiter]
+  );
+
   const pastedWorkbook = useMemo(() => {
     if (!pastedDelimitedText.trim()) return null;
     try {
@@ -183,6 +216,21 @@ export function JsonExcelConverter({
   const activeWorkbook = excelInputSource === 'paste' ? pastedWorkbook : workbook;
   const activeSheetName =
     excelInputSource === 'paste' ? (pastedWorkbook?.sheets[0]?.name ?? '') : selectedSheet;
+
+  const unflattenConflicts = useMemo(() => {
+    if (!unflattenKeys || !activeWorkbook) return [];
+    const targetSheets =
+      activeSheetName === '__ALL__'
+        ? activeWorkbook.sheets
+        : activeWorkbook.sheets.filter((s) => s.name === activeSheetName);
+    const all = new Set<string>();
+    for (const sh of targetSheets) {
+      for (const key of detectUnflattenPathConflicts(sh.rows)) {
+        all.add(key);
+      }
+    }
+    return Array.from(all);
+  }, [unflattenKeys, activeWorkbook, activeSheetName]);
 
   const excelJsonOutput = useMemo(() => {
     if (!activeWorkbook) return '';
@@ -214,7 +262,7 @@ export function JsonExcelConverter({
   };
 
   const handleProtectLongIds = () => {
-    const res = stringifyUnsafeIntegers(jsonInput);
+    const res = stringifyUnsafePrecisionNumbers(jsonInput);
     if (res.count === 0) return;
     setJsonInput(res.output);
     onToast(t.toastLongIdsProtected(res.count), 'info');
@@ -606,6 +654,29 @@ export function JsonExcelConverter({
                     <Cpu className="h-3.5 w-3.5 animate-pulse" />
                     {t.processingInWorker}
                   </span>
+                )}
+              </div>
+            )}
+
+            {/* Pre-Export Data Integrity Warnings (Excel 32,767-char truncation & dotted-key collision) */}
+            {(excelTruncationInfo.cellCount > 0 || flattenCollisionCount > 0) && (
+              <div className="flex flex-col gap-1 border-b border-amber-500/25 bg-amber-500/10 px-3.5 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+                {excelTruncationInfo.cellCount > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {t.excelTruncationWarning(
+                        excelTruncationInfo.cellCount,
+                        excelTruncationInfo.maxLength
+                      )}
+                    </span>
+                  </div>
+                )}
+                {flattenCollisionCount > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.flattenCollisionNotice(flattenCollisionCount)}</span>
+                  </div>
                 )}
               </div>
             )}
@@ -1009,6 +1080,20 @@ export function JsonExcelConverter({
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {t.pasteDelimitedHint}
                 </p>
+
+                {pastedCsvQuoteDiag.hasUnclosedQuote && (
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{t.csvMalformedQuoteWarning(pastedCsvQuoteDiag.firstMalformedLine)}</span>
+                  </div>
+                )}
+
+                {unflattenConflicts.length > 0 && (
+                  <div className="flex items-start gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-700 dark:text-indigo-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{t.unflattenConflictNotice(unflattenConflicts.join(', '))}</span>
+                  </div>
+                )}
 
                 {/* Shared JSON Output Options */}
                 <div className="space-y-2">

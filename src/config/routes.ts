@@ -2046,7 +2046,7 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       name: copy.h1,
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Any (Web Browser)',
-      softwareVersion: '1.2.0',
+      softwareVersion: '1.2.1',
       license: 'https://opensource.org/licenses/MIT',
       url,
       description: copy.description,
