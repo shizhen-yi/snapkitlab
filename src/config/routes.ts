@@ -1655,6 +1655,44 @@ export const PAGES: PageDefinition[] = [
     },
   },
   {
+    id: 'guide-bigint-snowflake-ids',
+    slug: 'guides/prevent-excel-json-19-digit-id-precision-loss',
+    category: 'guides',
+    isTool: false,
+    priority: '0.85',
+    copy: {
+      en: {
+        title: 'How to Prevent 19-Digit Snowflake & Order IDs From Rounding to 0000 or 1.23E+18 in JSON & Excel | SnapKitLab',
+        description:
+          'Why 19-digit Snowflake, Twitter, Discord, and e-commerce order IDs silently lose their last 4 digits in JavaScript JSON.parse() and Microsoft Excel—and how to protect them as exact strings locally.',
+        keywords:
+          'Excel 19 digit number precision loss, Excel scientific notation order ID fix, JSON parse Snowflake ID rounding 800, Number MAX_SAFE_INTEGER JSON to Excel, preserve long IDs CSV Excel',
+        h1: 'How to Stop 19-Digit Snowflake & Order IDs From Losing Precision in JSON and Excel',
+        heroSubtitle:
+          'Prevent IEEE-754 float truncation (...800) and Excel scientific notation (1.23457E+18) permanently before your IDs get irreversibly corrupted.',
+        navLabel: '19-Digit ID Precision Guide',
+        cardSummary: 'Stop 19-digit Snowflake & order IDs from rounding to ...800 or 1.23E+18 in JSON & Excel.',
+        useCaseTitle: 'Guide',
+        highlights: [],
+        faqs: [],
+      },
+      zh: {
+        title: '彻底解决 19 位雪花 ID / 订单号在 JSON 和 Excel 里变科学计数法（1.23E+18）与末位变 0 丢精度 | SnapKitLab',
+        description:
+          '深入解析为什么 19 位雪花 ID、微信/淘宝/电商订单号在 JS JSON.parse() 中末位变 800、进 Excel 后变 1.23457E+18 且保存后不可逆，附纯前端字符串保真与 .xlsx 导出解法。',
+        keywords:
+          'Excel 19位数字变0, Excel订单号科学计数法解决, JSON转Excel雪花ID丢精度, JavaScript MAX_SAFE_INTEGER 长整数, 保护19位订单号不截断',
+        h1: '19 位雪花 ID / 订单号一进 JSON 和 Excel 就丢精度变 1.23E+18？彻底避坑指南',
+        heroSubtitle: '阻断 JavaScript 浮点截断与 Excel 15 位有效数字上限，在数据损坏前一键转为字符串保真。',
+        navLabel: '19 位长整数保真指南',
+        cardSummary: '防止 19 位雪花 ID 与电商订单号在 JSON/Excel 中变成 ...800 或 1.23E+18。',
+        useCaseTitle: '实战指南',
+        highlights: [],
+        faqs: [],
+      },
+    },
+  },
+  {
     id: 'about',
     slug: 'about',
     category: 'legal',
@@ -1879,6 +1917,7 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       publisher: orgEntity,
     });
   } else if (page.category === 'guides' && pageId !== 'guides') {
+    const isDec17Guide = pageId === 'guide-bigint-snowflake-ids';
     const isNewV12Guide =
       pageId === 'guide-openai-batch-status-zero' ||
       pageId === 'guide-excel-csv-reconciliation';
@@ -1889,12 +1928,18 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       description: copy.description,
       url,
       inLanguage: language === 'zh' ? 'zh-CN' : 'en',
-      datePublished: isNewV12Guide ? '2026-12-16' : '2026-12-14',
-      dateModified: isNewV12Guide
-        ? '2026-12-16'
-        : pageId === 'guide-openai-batch-jsonl'
-          ? '2026-12-15'
+      datePublished: isDec17Guide
+        ? '2026-12-17'
+        : isNewV12Guide
+          ? '2026-12-16'
           : '2026-12-14',
+      dateModified: isDec17Guide
+        ? '2026-12-17'
+        : isNewV12Guide
+          ? '2026-12-16'
+          : pageId === 'guide-openai-batch-jsonl'
+            ? '2026-12-15'
+            : '2026-12-14',
       author: orgEntity,
       publisher: orgEntity,
     });

@@ -4,6 +4,7 @@ export type GuidePageId =
   | 'guide-openai-batch-jsonl'
   | 'guide-openai-batch-status-zero'
   | 'guide-excel-csv-reconciliation'
+  | 'guide-bigint-snowflake-ids'
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'
   | 'guide-yaml-norway-problem';
@@ -639,6 +640,111 @@ Result with Rules ON: Unchanged (1 dirty CHAR(160) cell cleaned, 2 leading-zero/
               'Summary：汇总两表行数、一致/修改/缺失/新增数、重复主键数、脏数据清洗数与表头增删列变化。',
               'Changes：精确到单元格级的变更清单（主键、表A行号、表B行号、列名、原值、新值、重复标记）。',
               'Only_in_A 与 Only_in_B：分别完整列出仅在基准表存在（缺失/删除）以及仅在目标表存在（新增）的原始整行数据。',
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'guide-bigint-snowflake-ids',
+    relatedToolId: 'json-to-excel',
+    secondaryToolId: 'excel-csv-diff',
+    copy: {
+      en: {
+        title: 'How to Stop 19-Digit Snowflake & Order IDs From Losing Precision in JSON and Excel',
+        summary:
+          'Why 64-bit Snowflake, Twitter, Discord, and e-commerce order IDs silently round to ...800 in JSON.parse() or turn into 1.23457E+18 with trailing zeros in Excel—and how to protect every digit permanently.',
+        readTime: '5 min read',
+        publishedDate: '2026-12-17',
+        tag: 'Data Precision / Excel',
+        ctaLabel: 'Open JSON → Excel With 19-Digit ID Guard',
+        ctaDescription:
+          'Automatically scans raw JSON for >15-digit integers before JSON.parse(), protects them as exact strings in one click, and exports clean .xlsx workbooks—100% locally.',
+        sections: [
+          {
+            heading: 'The Double Trap: JavaScript Rounding + Excel 15-Digit Truncation',
+            paragraphs: [
+              'Modern distributed systems (Java MyBatis-Plus, Go, Discord, X/Twitter, and large e-commerce ERPs) rely on 64-bit Snowflake IDs—18 to 19 digits long, like 1234567890123456789. Unfortunately, both browser JavaScript and Microsoft Excel use IEEE-754 64-bit floating-point numbers internally.',
+              'JavaScript numbers lose integer precision above Number.MAX_SAFE_INTEGER (9,007,199,254,740,991 — 16 digits), while Microsoft Excel silently zeroes out EVERY digit past the 15th significant digit and displays 1.23457E+18. Worse: if an analyst hits Ctrl+S on a .csv in Excel, the original last 4 digits are destroyed forever.',
+            ],
+            code: {
+              label: 'What Silently Happens to a 19-Digit Order ID',
+              content: `Original API JSON:   {"order_id": 1234567890123456789}
+JS JSON.parse():     1234567890123456800   <-- Last 3 digits silently corrupted!
+Excel CSV open:      1.23457E+18           <-- Displayed in scientific notation
+Excel cell stored:   1234567890123450000   <-- Last 4 digits permanently zeroed out!`,
+            },
+          },
+          {
+            heading: 'Why Re-Formatting the Column After Opening CSV Is Too Late',
+            paragraphs: [
+              'A classic mistake is opening a .csv file in Excel by double-clicking, noticing 1.23457E+18, and changing the cell format to "Text" or "Number". Once Excel has already parsed the unquoted numeric token on file open, those trailing 4 digits are already 0000 in memory—formatting cannot bring them back.',
+            ],
+            bullets: [
+              'Never double-click raw .csv files containing 16+ digit numeric IDs if you plan to save them back from Excel.',
+              'Always serialize 64-bit IDs as quoted JSON strings ("1234567890123456789") before converting to spreadsheets.',
+              'Prefer native .xlsx over .csv when handing IDs to non-technical stakeholders: .xlsx embeds an explicit string cell type (t="s") so Excel never converts the ID into a float.',
+            ],
+          },
+          {
+            heading: 'How SnapKitLab Protects Long IDs Automatically (Conversion & Diff)',
+            paragraphs: [
+              'SnapKitLab scans the raw JSON text character-by-character BEFORE JSON.parse() runs. Whenever it spots unquoted integers longer than 15 digits, a warning banner appears with a 1-click "Protect as Strings" button:',
+            ],
+            bullets: [
+              'Lexer-Safe Quoting: wraps only unquoted >15-digit integer values in quotes—never mangling floating-point decimals, existing strings, or nested keys.',
+              'Native .xlsx String Cells: exports protected IDs as true Excel text cells so double-clicking the .xlsx shows all 19 digits cleanly with zero scientific notation.',
+              'Precision-Safe Spreadsheet Diff: even in our Excel/CSV Dirty-Data Diff tool, numeric normalization switches to string-level BigInt comparison for >15-digit integers so 1234567890123456789 never falsely matches 1234567890123456788.',
+            ],
+          },
+        ],
+      },
+      zh: {
+        title: '19 位雪花 ID / 订单号一进 JSON 和 Excel 就丢精度变 1.23E+18？彻底避坑指南',
+        summary:
+          '为什么后端返回的 19 位雪花 ID 或电商订单号在浏览器 JSON.parse() 里末位变 800、双击进 Excel 后变 1.23457E+18 且保存后彻底找不回来？一文讲透底层原因与零损坏解法。',
+        readTime: '5 分钟阅读',
+        publishedDate: '2026-12-17',
+        tag: '数据保真 / Excel 避坑',
+        ctaLabel: '打开带 19 位 ID 保护的 JSON → Excel 工具',
+        ctaDescription:
+          '在 JSON.parse() 解析前自动扫描超过 15 位的长整数，一键转为字符串保真并导出真文本格式 .xlsx，全程 100% 本地运行。',
+        sections: [
+          {
+            heading: '双重精度惨案：JS 浮点截断 + Excel 15 位有效数字上限',
+            paragraphs: [
+              '国内 Java（MyBatis-Plus）、Go 与各大电商 ERP 普遍使用 64 位雪花算法生成 18～19 位订单号或主键（例如 1234567890123456789）。偏偏浏览器 JavaScript 与 Microsoft Excel 底层都采用 IEEE-754 双精度浮点数。',
+              'JS 超过 16 位安全整数（9007199254740991）就会悄悄四舍五入；而 Excel 更狠——只要数字超过 15 位，不仅显示成 1.23457E+18 科学计数法，第 16 位之后的数字会直接被永久置零！运营或财务只要顺手点了一下 Ctrl+S 保存 CSV，最后 4 位订单号就彻底毁了、神仙也改不回来。',
+            ],
+            code: {
+              label: '19 位订单号在各环节被悄悄毁掉的全过程',
+              content: `后端原始 JSON：   {"order_id": 1234567890123456789}
+JS JSON.parse()： 1234567890123456800   <-- 末 3 位已经悄悄变质！
+Excel 打开 CSV：  1.23457E+18           <-- 自动显示为科学计数法
+Excel 实际存储：  1234567890123450000   <-- 末 4 位永久变 0，不可逆！`,
+            },
+          },
+          {
+            heading: '为什么进 Excel 以后再改“文本格式”已经晚了？',
+            paragraphs: [
+              '很多人看到 1.23457E+18 后，习惯全选整列右键改成“文本”或“数值”，结果发现末尾全是 0000。因为 Excel 在双击打开 CSV 的那一瞬间就已经把数字按 15 位浮点数读进内存了，后 4 位当时就已经丢失。',
+            ],
+            bullets: [
+              '只要数据里含 16 位以上的订单号、运单号、身份证号，千万别直接双击打开纯 CSV 并保存。',
+              '在 JSON 转表格之前，就必须把原始报文里的超长数字转成带双引号的字符串（"1234567890123456789"）。',
+              '交付给财务和运营时优先导 .xlsx 而非 .csv：.xlsx 会在单元格 XML 里写入显式文本类型（t="s"），双击打开永不变科学计数法。',
+            ],
+          },
+          {
+            heading: 'SnapKitLab 如何从源头保住每一位数（转换 + 对账全链路）',
+            paragraphs: [
+              'SnapKitLab 会在调用 JSON.parse() 之前，先用字符级扫描器检查原始 JSON 文本。一旦发现超过 15 位的裸长整数，顶部会立即弹出黄色预警并提供「转为字符串保真」一键按钮：',
+            ],
+            bullets: [
+              '词法级精准加引号：只给未加引号的 >15 位长整数补双引号，绝不误伤普通小数、已有字符串或 JSON 键名。',
+              '原生 .xlsx 文本单元格：导出后 Excel / WPS 双击直接完整展示 19 位数字，拒绝 E+18。',
+              '对账引擎同样防碰撞：在 Excel / CSV 脏数据对账工作台中，超过 15 位的整数采用字符串级精确比对，绝不会把 1234567890123456789 和 1234567890123456788 误判成同一个单号。',
             ],
           },
         ],

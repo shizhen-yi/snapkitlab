@@ -44,6 +44,14 @@ Most online JSON/YAML/Excel converters either upload your proprietary configs an
 | **JSON ⇄ Excel / CSV / TSV** | [`/json-to-excel`](https://snapkitlab.com/json-to-excel) · [`/excel-to-json`](https://snapkitlab.com/excel-to-json) | Nested dot-notation flattening & restore, direct **Ctrl+V paste** from Excel/WPS/Sheets, API envelope unwrap (`{ code, data: [...] }`), and **Multi-Sheet `.xlsx` export** |
 | **JSON ⇄ YAML** | [`/json-to-yaml`](https://snapkitlab.com/json-to-yaml) · [`/yaml-to-json`](https://snapkitlab.com/yaml-to-json) | Live bidirectional sync, CodeMirror 6 with `Ctrl+F` search, line-accurate error highlighting, drag-and-drop file import, and 1-click lenient JSON **Auto-Fix** |
 
+### Live UI Preview — Excel / CSV Dirty-Data Diff Workbench
+
+<p align="center">
+  <a href="https://snapkitlab.com/excel-csv-diff">
+    <img src="./docs/excel-csv-diff-preview.png" alt="SnapKitLab Excel and CSV Dirty-Data Diff Workbench showing CHAR(160) cleanup, leading-zero match, duplicate key badges, and 4-sheet Audit .xlsx export" width="100%" />
+  </a>
+</p>
+
 ## Real-World Edge Cases Solved
 
 - **100% Local File Processing & Offline-Ready PWA**: All conversion and spreadsheet diffing runs in browser memory with zero payload uploads (the live site uses cookie-free Cloudflare Web Analytics for aggregate page metrics only, never your files). Ships with a same-origin Service Worker (`/sw.js`) so you can even disconnect Wi-Fi after loading and verify zero network traffic.
@@ -77,7 +85,7 @@ npm test
 # 4. Run linter (Oxlint)
 npm run lint
 
-# 5. Build production static bundle (46 prerendered EN/ZH SSG pages + sitemap.xml + PWA manifest/sw)
+# 5. Build production static bundle (48 prerendered EN/ZH SSG pages + sitemap.xml + PWA manifest/sw)
 npm run build
 ```
 

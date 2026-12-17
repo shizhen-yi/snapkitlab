@@ -40,6 +40,14 @@
 | **JSON ⇄ Excel / CSV / TSV** | [`/zh/json-to-excel`](https://snapkitlab.com/zh/json-to-excel) · [`/zh/excel-to-json`](https://snapkitlab.com/zh/excel-to-json) | 嵌套对象自动点号展平与还原、**直接 `Ctrl+V` 粘贴 Excel/WPS 表格区域转 JSON**、接口包裹数组一键拆表、**多数组一键导出多 Sheet `.xlsx`** |
 | **JSON ⇄ YAML 双向互转** | [`/zh/json-to-yaml`](https://snapkitlab.com/zh/json-to-yaml) · [`/zh/yaml-to-json`](https://snapkitlab.com/zh/yaml-to-json) | 实时双向同步、CodeMirror 6 内置 `Ctrl+F` 搜索、行列级语法报错标红、拖拽导入文件、宽松 JSON **一键修复（Auto-Fix）** |
 
+### 实景界面预览 — Excel / CSV 脏数据对账查错工作台
+
+<p align="center">
+  <a href="https://snapkitlab.com/zh/excel-csv-diff">
+    <img src="./docs/excel-csv-diff-preview.png" alt="SnapKitLab Excel / CSV 脏数据对账查错工作台实景截图" width="100%" />
+  </a>
+</p>
+
 ## 工程级细节与避坑特性
 
 - **100% 本地文件处理 + 断网离线 PWA**：所有业务文件内容均在浏览器内存中转换与对账，绝不上传服务器（在线站点仅使用无 Cookie 的 Cloudflare Web Analytics 收集基础访问与性能指标，不含文件内容）。内置本地 Service Worker (`/sw.js`)，加载页面后即使断开 Wi-Fi 也可照常完成全部转换与对账。
@@ -73,7 +81,7 @@ npm test
 # 代码静态检查
 npm run lint
 
-# 构建静态生产包（含 46 个中英文 SSG 预渲染页 + sitemap.xml + PWA 离线缓存）
+# 构建静态生产包（含 48 个中英文 SSG 预渲染页 + sitemap.xml + PWA 离线缓存）
 npm run build
 ```
 
