@@ -1867,19 +1867,65 @@ export interface RouteMatch {
   isNotFound: boolean;
 }
 
+const SLUG_ALIASES: Record<string, PageId> = {
+  'openai-batch-jsonl-excel': 'openai-batch-jsonl-to-excel',
+  'openai-batch': 'openai-batch-jsonl-to-excel',
+  'openai-batch-to-excel': 'openai-batch-jsonl-to-excel',
+  'openai-batch-converter': 'openai-batch-jsonl-to-excel',
+  'openai-batch-retry': 'openai-batch-jsonl-to-excel',
+  'anthropic-batch-jsonl-to-excel': 'openai-batch-jsonl-to-excel',
+  'gemini-batch-jsonl-to-excel': 'openai-batch-jsonl-to-excel',
+  'ai-batch-jsonl-to-excel': 'openai-batch-jsonl-to-excel',
+  'batch-jsonl-to-excel': 'openai-batch-jsonl-to-excel',
+  'excel-diff': 'excel-csv-diff',
+  'csv-diff': 'excel-csv-diff',
+  'excel-compare': 'excel-csv-diff',
+  'compare-excel': 'excel-csv-diff',
+  'spreadsheet-diff': 'excel-csv-diff',
+  'table-diff': 'excel-csv-diff',
+  jsonl: 'jsonl-to-excel',
+  'ndjson-to-excel': 'jsonl-to-excel',
+  'ndjson-to-csv': 'jsonl-to-csv',
+  'ndjson-to-json': 'jsonl-to-json',
+  'json-yaml': 'json-to-yaml',
+  'json-excel': 'json-to-excel',
+  'json-csv': 'json-to-csv',
+  'xlsx-to-json': 'excel-to-json',
+  'xls-to-json': 'excel-to-json',
+  'json-to-xlsx': 'json-to-excel',
+  'yml-to-json': 'yaml-to-json',
+  'json-to-yml': 'json-to-yaml',
+  blog: 'guides',
+  docs: 'guides',
+  guide: 'guides',
+  'guides/openai-batch-jsonl-excel': 'guide-openai-batch-jsonl',
+  'privacy-policy': 'privacy',
+  'terms-of-service': 'terms',
+};
+
 export function parseRoute(rawPathname: string): RouteMatch {
   const cleaned = rawPathname.replace(/\/+$/, '') || '/';
+  const lower = cleaned.toLowerCase();
   let language: Language = 'en';
   let slug = '';
 
-  if (cleaned === '/zh') {
+  if (lower === '/zh' || lower === '/zh-cn') {
     language = 'zh';
     slug = '';
-  } else if (cleaned.startsWith('/zh/')) {
+  } else if (lower.startsWith('/zh/')) {
     language = 'zh';
-    slug = cleaned.slice(4);
-  } else if (cleaned !== '/') {
-    slug = cleaned.slice(1);
+    slug = lower.slice(4);
+  } else if (lower.startsWith('/zh-cn/')) {
+    language = 'zh';
+    slug = lower.slice(7);
+  } else if (lower === '/en') {
+    language = 'en';
+    slug = '';
+  } else if (lower.startsWith('/en/')) {
+    language = 'en';
+    slug = lower.slice(4);
+  } else if (lower !== '/') {
+    slug = lower.slice(1);
   }
 
   const found = PAGES.find((p) => p.slug === slug);
@@ -1888,6 +1934,16 @@ export function parseRoute(rawPathname: string): RouteMatch {
       pageId: found.id,
       language,
       pathname: buildPath(found.id, language),
+      isNotFound: false,
+    };
+  }
+
+  const aliasedPageId = SLUG_ALIASES[slug];
+  if (aliasedPageId) {
+    return {
+      pageId: aliasedPageId,
+      language,
+      pathname: buildPath(aliasedPageId, language),
       isNotFound: false,
     };
   }

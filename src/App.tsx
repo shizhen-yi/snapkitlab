@@ -184,6 +184,13 @@ export default function App({ initialPathname }: AppProps) {
 
   useEffect(() => {
     syncDocumentHead(pageId, language);
+    if (typeof window !== 'undefined') {
+      const canonicalPath = buildPath(pageId, language);
+      const currentMatch = parseRoute(window.location.pathname);
+      if (!currentMatch.isNotFound && window.location.pathname !== canonicalPath) {
+        window.history.replaceState({}, '', canonicalPath + window.location.search + window.location.hash);
+      }
+    }
     try {
       localStorage.setItem('snapkitlab-lang', language);
     } catch {

@@ -1,0 +1,85 @@
+# SnapKitLab Edge 301 Redirects (Cloudflare Workers Static Assets)
+# Catches AI-hallucinated URLs (e.g., Bing AI's /zh/openai-batch-jsonl-excel),
+# common shorthand slugs, and locale prefix variants with clean HTTP 301.
+
+# 1. Locale prefix normalization
+/zh-cn /zh 301
+/zh-cn/* /zh/:splat 301
+/zh-CN /zh 301
+/zh-CN/* /zh/:splat 301
+/en / 301
+/en/* /:splat 301
+
+# 2. AI Batch JSONL tool aliases (including exact Bing AI hallucination)
+/openai-batch-jsonl-excel /openai-batch-jsonl-to-excel 301
+/zh/openai-batch-jsonl-excel /zh/openai-batch-jsonl-to-excel 301
+/openai-batch /openai-batch-jsonl-to-excel 301
+/zh/openai-batch /zh/openai-batch-jsonl-to-excel 301
+/openai-batch-to-excel /openai-batch-jsonl-to-excel 301
+/zh/openai-batch-to-excel /zh/openai-batch-jsonl-to-excel 301
+/openai-batch-converter /openai-batch-jsonl-to-excel 301
+/zh/openai-batch-converter /zh/openai-batch-jsonl-to-excel 301
+/openai-batch-retry /openai-batch-jsonl-to-excel 301
+/zh/openai-batch-retry /zh/openai-batch-jsonl-to-excel 301
+/anthropic-batch-jsonl-to-excel /openai-batch-jsonl-to-excel 301
+/zh/anthropic-batch-jsonl-to-excel /zh/openai-batch-jsonl-to-excel 301
+/gemini-batch-jsonl-to-excel /openai-batch-jsonl-to-excel 301
+/zh/gemini-batch-jsonl-to-excel /zh/openai-batch-jsonl-to-excel 301
+/ai-batch-jsonl-to-excel /openai-batch-jsonl-to-excel 301
+/zh/ai-batch-jsonl-to-excel /zh/openai-batch-jsonl-to-excel 301
+/batch-jsonl-to-excel /openai-batch-jsonl-to-excel 301
+/zh/batch-jsonl-to-excel /zh/openai-batch-jsonl-to-excel 301
+
+# 3. Excel / CSV Diff tool aliases
+/excel-diff /excel-csv-diff 301
+/zh/excel-diff /zh/excel-csv-diff 301
+/csv-diff /excel-csv-diff 301
+/zh/csv-diff /zh/excel-csv-diff 301
+/excel-compare /excel-csv-diff 301
+/zh/excel-compare /zh/excel-csv-diff 301
+/compare-excel /excel-csv-diff 301
+/zh/compare-excel /zh/excel-csv-diff 301
+/spreadsheet-diff /excel-csv-diff 301
+/zh/spreadsheet-diff /zh/excel-csv-diff 301
+/table-diff /excel-csv-diff 301
+/zh/table-diff /zh/excel-csv-diff 301
+
+# 4. JSON / YAML / Excel / CSV / JSONL / NDJSON shorthand aliases
+/jsonl /jsonl-to-excel 301
+/zh/jsonl /zh/jsonl-to-excel 301
+/ndjson-to-excel /jsonl-to-excel 301
+/zh/ndjson-to-excel /zh/jsonl-to-excel 301
+/ndjson-to-csv /jsonl-to-csv 301
+/zh/ndjson-to-csv /zh/jsonl-to-csv 301
+/ndjson-to-json /jsonl-to-json 301
+/zh/ndjson-to-json /zh/jsonl-to-json 301
+/json-yaml /json-to-yaml 301
+/zh/json-yaml /zh/json-to-yaml 301
+/json-excel /json-to-excel 301
+/zh/json-excel /zh/json-to-excel 301
+/json-csv /json-to-csv 301
+/zh/json-csv /zh/json-to-csv 301
+/xlsx-to-json /excel-to-json 301
+/zh/xlsx-to-json /zh/excel-to-json 301
+/xls-to-json /excel-to-json 301
+/zh/xls-to-json /zh/excel-to-json 301
+/json-to-xlsx /json-to-excel 301
+/zh/json-to-xlsx /zh/json-to-excel 301
+/yml-to-json /yaml-to-json 301
+/zh/yml-to-json /zh/yaml-to-json 301
+/json-to-yml /json-to-yaml 301
+/zh/json-to-yml /zh/json-to-yaml 301
+
+# 5. Guides & legal aliases
+/blog /guides 301
+/zh/blog /zh/guides 301
+/docs /guides 301
+/zh/docs /zh/guides 301
+/guide /guides 301
+/zh/guide /zh/guides 301
+/guides/openai-batch-jsonl-excel /guides/openai-batch-jsonl-to-excel 301
+/zh/guides/openai-batch-jsonl-excel /zh/guides/openai-batch-jsonl-to-excel 301
+/privacy-policy /privacy 301
+/zh/privacy-policy /zh/privacy 301
+/terms-of-service /terms 301
+/zh/terms-of-service /zh/terms 301

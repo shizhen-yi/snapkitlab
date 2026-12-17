@@ -91,3 +91,48 @@ test('2. Static routes list covers all pages in EN and ZH with valid canonicals 
     { a: 4, c: 6 },
   ]);
 });
+
+test('3. AI-hallucinated and shorthand route aliases resolve to exact canonical pages', () => {
+  assert.deepEqual(parseRoute('/zh/openai-batch-jsonl-excel'), {
+    pageId: 'openai-batch-jsonl-to-excel',
+    language: 'zh',
+    pathname: '/zh/openai-batch-jsonl-to-excel',
+    isNotFound: false,
+  });
+  assert.deepEqual(parseRoute('/openai-batch-jsonl-excel/'), {
+    pageId: 'openai-batch-jsonl-to-excel',
+    language: 'en',
+    pathname: '/openai-batch-jsonl-to-excel',
+    isNotFound: false,
+  });
+  assert.deepEqual(parseRoute('/anthropic-batch-jsonl-to-excel'), {
+    pageId: 'openai-batch-jsonl-to-excel',
+    language: 'en',
+    pathname: '/openai-batch-jsonl-to-excel',
+    isNotFound: false,
+  });
+  assert.deepEqual(parseRoute('/excel-diff'), {
+    pageId: 'excel-csv-diff',
+    language: 'en',
+    pathname: '/excel-csv-diff',
+    isNotFound: false,
+  });
+  assert.deepEqual(parseRoute('/zh-CN/excel-diff'), {
+    pageId: 'excel-csv-diff',
+    language: 'zh',
+    pathname: '/zh/excel-csv-diff',
+    isNotFound: false,
+  });
+  assert.deepEqual(parseRoute('/xls-to-json'), {
+    pageId: 'excel-to-json',
+    language: 'en',
+    pathname: '/excel-to-json',
+    isNotFound: false,
+  });
+  assert.deepEqual(parseRoute('/en/guides/openai-batch-jsonl-excel'), {
+    pageId: 'guide-openai-batch-jsonl',
+    language: 'en',
+    pathname: '/guides/openai-batch-jsonl-to-excel',
+    isNotFound: false,
+  });
+});
