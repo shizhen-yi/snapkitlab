@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Translations } from '../i18n/translations';
 import type { ParseErrorInfo, ParsedWorkbook, TablePreviewData, ThemeMode } from '../types';
 import {
+  classifyUnsafePrecisionNumbers,
   detectUnsafePrecisionNumbers,
   stringifyUnsafePrecisionNumbers,
 } from '../utils/bigIntGuard';
@@ -43,7 +44,7 @@ import {
   formatBytes,
   sanitizeBaseFilename,
 } from '../utils/fileHelpers';
-import { repairLenientJson } from '../utils/jsonRepair';
+import { detectDuplicateJsonKeys, repairLenientJson } from '../utils/jsonRepair';
 import {
   LARGE_FILE_EDITOR_THRESHOLD_BYTES,
   WORKER_OFFLOAD_THRESHOLD_BYTES,
@@ -140,6 +141,16 @@ export function JsonExcelConverter({
   const unsafeLongInts = useMemo(() => {
     if (jsonError || isLargePayload) return [];
     return detectUnsafePrecisionNumbers(jsonInput, 10);
+  }, [jsonInput, jsonError, isLargePayload]);
+
+  const unsafePrecisionBreakdown = useMemo(
+    () => classifyUnsafePrecisionNumbers(unsafeLongInts),
+    [unsafeLongInts]
+  );
+
+  const duplicateJsonKeys = useMemo(() => {
+    if (jsonError || isLargePayload) return [];
+    return detectDuplicateJsonKeys(jsonInput, 5);
   }, [jsonInput, jsonError, isLargePayload]);
 
   const flattenCollisionCount = useMemo(() => {
@@ -523,18 +534,37 @@ export function JsonExcelConverter({
               )}
             </div>
             {unsafeLongInts.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
                 <span className="inline-flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t.unsafeIntWarning(unsafeLongInts.length)}</span>
+                  <span>
+                    {unsafePrecisionBreakdown.intCount > 0 &&
+                    unsafePrecisionBreakdown.decimalCount > 0
+                      ? t.unsafeMixedPrecisionWarning(
+                          unsafePrecisionBreakdown.intCount,
+                          unsafePrecisionBreakdown.decimalCount
+                        )
+                      : unsafePrecisionBreakdown.decimalCount > 0
+                        ? t.unsafeDecimalWarning(unsafePrecisionBreakdown.decimalCount)
+                        : t.unsafeIntWarning(unsafePrecisionBreakdown.intCount)}
+                  </span>
                 </span>
                 <button
                   type="button"
                   onClick={handleProtectLongIds}
-                  className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
+                  className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
                 >
                   {t.protectLongIdsBtn}
                 </button>
+              </div>
+            )}
+            {duplicateJsonKeys.length > 0 && (
+              <div
+                role="status"
+                className="flex items-center gap-1.5 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>{t.duplicateJsonKeyWarning(duplicateJsonKeys.join(', '))}</span>
               </div>
             )}
           </section>

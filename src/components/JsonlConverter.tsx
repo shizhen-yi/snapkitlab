@@ -29,6 +29,7 @@ import {
   SAMPLE_OPENAI_BATCH_REQUEST_JSONL,
 } from '../utils/aiBatchJsonl';
 import {
+  classifyUnsafePrecisionNumbers,
   detectUnsafePrecisionNumbers,
   stringifyUnsafePrecisionNumbers,
 } from '../utils/bigIntGuard';
@@ -286,6 +287,26 @@ export function JsonlConverter({
         : [],
     [mode, jsonSource, jsonToJsonlResult.error]
   );
+
+  const unsafeJsonlPrecisionBreakdown = useMemo(
+    () => classifyUnsafePrecisionNumbers(unsafeJsonlPrecisionNums),
+    [unsafeJsonlPrecisionNums]
+  );
+
+  const unsafeJsonSourcePrecisionBreakdown = useMemo(
+    () => classifyUnsafePrecisionNumbers(unsafeJsonSourcePrecisionNums),
+    [unsafeJsonSourcePrecisionNums]
+  );
+
+  const formatPrecisionWarning = (intCount: number, decimalCount: number) => {
+    if (intCount > 0 && decimalCount > 0) {
+      return t.unsafeMixedPrecisionWarning(intCount, decimalCount);
+    }
+    if (decimalCount > 0) {
+      return t.unsafeDecimalWarning(decimalCount);
+    }
+    return t.unsafeIntWarning(intCount);
+  };
 
   const handleProtectJsonlPrecision = () => {
     const res = stringifyUnsafePrecisionNumbers(jsonlInput);
@@ -1046,8 +1067,10 @@ export function JsonlConverter({
                     <>
                       <span
                         className={`rounded px-1.5 py-0.5 font-medium ${
-                          tableResult.summary.errorCount > 0
-                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          tableResult.summary.errorCount > 0 ||
+                          (tableResult.summary.successCount === 0 &&
+                            tableResult.summary.needsReviewCount > 0)
+                            ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
                             : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                         }`}
                       >
@@ -1317,7 +1340,12 @@ export function JsonlConverter({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t.unsafeIntWarning(unsafeJsonlPrecisionNums.length)}</span>
+                  <span>
+                    {formatPrecisionWarning(
+                      unsafeJsonlPrecisionBreakdown.intCount,
+                      unsafeJsonlPrecisionBreakdown.decimalCount
+                    )}
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -1462,7 +1490,12 @@ export function JsonlConverter({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t.unsafeIntWarning(unsafeJsonSourcePrecisionNums.length)}</span>
+                  <span>
+                    {formatPrecisionWarning(
+                      unsafeJsonSourcePrecisionBreakdown.intCount,
+                      unsafeJsonSourcePrecisionBreakdown.decimalCount
+                    )}
+                  </span>
                 </span>
                 <button
                   type="button"

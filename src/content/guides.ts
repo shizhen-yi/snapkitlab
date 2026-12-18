@@ -3,8 +3,10 @@ import type { Language, PageId } from '../types/index.ts';
 export type GuidePageId =
   | 'guide-openai-batch-jsonl'
   | 'guide-openai-batch-status-zero'
+  | 'guide-openai-anthropic-gemini-batch-api-comparison'
   | 'guide-excel-csv-reconciliation'
   | 'guide-diffchecker-local-excel-diff'
+  | 'guide-wps-excel-date-timezone-shift'
   | 'guide-bigint-snowflake-ids'
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'
@@ -877,6 +879,212 @@ Mac / Windows 免安装   | 网页免费（本地版付费）   | 支持        
               '需要核对复杂 VBA 宏、跨表复杂公式链路：优先选 xlCompare 或 Diffchecker 付费桌面版。',
               '需要快速免费检查同一版 .xlsx 未错行时的单元格公式改动：WorkbookDiff 很轻便。',
               '需要按订单号/联合主键乱序对账、清理 CHAR(160)/前导零/19 位订单号、跨 Windows/Mac 断网离线免费导出 4 表审计底稿：直接使用 SnapKitLab 脏数据对账工作台。',
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'guide-wps-excel-date-timezone-shift',
+    relatedToolId: 'excel-to-json',
+    secondaryToolId: 'excel-csv-diff',
+    copy: {
+      en: {
+        title: 'Fixing Excel Date Off-by-One-Day Timezone Shifts & WPS Merged-Cell Phantom Columns When Converting to JSON',
+        summary:
+          'Why Excel dates like 2026-12-18 silently become 2026-12-17T16:00:00.000Z or 46374 in JSON—and how to eliminate __EMPTY phantom columns from WPS / Excel merged headers locally.',
+        readTime: '5 min read',
+        publishedDate: '2026-12-18',
+        tag: 'Excel / Dirty Data',
+        ctaLabel: 'Open Excel / CSV → JSON Converter',
+        ctaDescription:
+          'Converts .xlsx, .xls, WPS, and GBK/UTF-16 CSV files to clean JSON in browser memory—preserving human-readable dates, deduplicating headers safely, and never uploading sensitive sheets.',
+        sections: [
+          {
+            heading: 'Why Excel Dates Shift Back by 1 Day (or Turn into 46374) During Conversion',
+            paragraphs: [
+              'Excel does not store calendar dates as ISO strings. Under the hood, a date cell is stored as an integer serial number counting days since 1899-12-30 (for example, 2026-12-18 is stored as 46374), paired with a display number format like yyyy-mm-dd.',
+              'When naive Excel-to-JSON scripts turn on JavaScript Date object conversion and call JSON.stringify(), UTC midnight gets shifted by the browser timezone offset—so in UTC+8 (Beijing/Singapore) or UTC-5 (New York), 2026-12-18 quietly shifts to 2026-12-17T16:00:00.000Z or 2026-12-18T05:00:00.000Z. Downstream billing and settlement systems that slice the first 10 characters then record the invoice on the wrong business day.',
+            ],
+            code: {
+              label: 'Same Excel Date Cell Under Three Common Converters',
+              content: `Excel visual display : 2026-12-18
+Raw numeric parser   : 46374                       <-- Unusable serial integer
+UTC Date() + ISO     : "2026-12-17T16:00:00.000Z"  <-- Off by 1 day in UTC+8!
+Formatted text guard : "2026-12-18"                <-- Exact calendar date preserved`,
+            },
+          },
+          {
+            heading: 'WPS & Finance Report Killer: Merged Headers and __EMPTY Phantom Columns',
+            paragraphs: [
+              'Real-world spreadsheets from WPS Office, ERP exports, and accounting departments rarely start neatly on cell A1 with unique column headers. They often include a merged title banner across row 1, grouped sub-headers, or blank spacer columns.',
+              'Standard sheet_to_json utilities react by naming unnamed columns __EMPTY, __EMPTY_1, __EMPTY_2, or by silently overwriting duplicate column names (for example, two columns both titled "Amount" or "Note"). Even worse, prototype property names like "toString" or "constructor" can corrupt naive plain-object key maps.',
+            ],
+            bullets: [
+              'Remove decorative merged title rows above the real table header before exporting to JSON or reconciling.',
+              'Watch for duplicate column headers: SnapKitLab deduplicates repeated headers deterministically using a prototype-safe Map so "Amount" and "Amount (2)" both survive without overwriting.',
+              'When comparing two messy ERP/WPS exports, use key-based reconciliation rather than positional row matching so shifted header rows never trigger thousands of false mismatches.',
+            ],
+          },
+          {
+            heading: 'Verify Dates & Clean Headers 100% Locally Without Uploading Confidential Sheets',
+            paragraphs: [
+              'Payroll dates, tax invoice dates, and settlement timestamps are tightly regulated business records. Uploading them to a cloud spreadsheet converter just to fix a date format or inspect a WPS sheet introduces unnecessary compliance risk.',
+              'SnapKitLab parses .xlsx, .xls, and GBK/UTF-16/UTF-8 CSV workbooks strictly inside browser memory (and works fully offline once loaded). You get multi-sheet switching, readable date preservation across timezones, duplicate header protection, and instant structured JSON output.',
+            ],
+          },
+        ],
+      },
+      zh: {
+        title: 'Excel 转 JSON 日期少一天（UTC+8 偏移）与 WPS 合并单元格幽灵空列彻底修复指南',
+        summary:
+          '为什么 Excel 里的 2026-12-18 转成 JSON 会变成 2026-12-17T16:00:00.000Z 或 46374？拆解日期序列号、东八区跨日偏移、WPS 合并表头 __EMPTY 空列与同名列覆盖的本地无损解决方案。',
+        readTime: '5 分钟阅读',
+        publishedDate: '2026-12-18',
+        tag: 'Excel / 脏数据排坑',
+        ctaLabel: '立即打开 Excel / CSV → JSON 转换器',
+        ctaDescription:
+          '100% 浏览器本地解析 .xlsx / .xls / WPS 表格与 GBK/UTF-16 中文 CSV，精准保留跨时区日期原值、防同名列覆盖，绝不上传公司财务表。',
+        sections: [
+          {
+            heading: '为什么 Excel 日期转成 JSON 会莫名“少一天”或变成 46374？',
+            paragraphs: [
+              'Excel 底层并不会把日期存成字符串，而是存成一个从 1899-12-30 起算的整数序列号（例如 2026-12-18 底层其实是 46374），再套上一层 yyyy-mm-dd 的显示格式。',
+              '很多简陋脚本在用 SheetJS 解析时，直接把日期转成 JavaScript Date 对象再执行 JSON.stringify()——结果在东八区（UTC+8）浏览器里，2026-12-18 00:00:00 会被强制转成 UTC 字符串 "2026-12-17T16:00:00.000Z"。如果下游财务或电商入库程序直接截取前 10 位日期，整批订单和发票就会集体往前错一天，月末对账瞬间炸锅。',
+            ],
+            code: {
+              label: '同一个 Excel 日期单元格在不同解析方式下的结果对比',
+              content: `Excel 肉眼显示       : 2026-12-18
+原始数字模式解析     : 46374                       <-- 变成无法直读的序列号
+JS Date() + ISO 导出 : "2026-12-17T16:00:00.000Z"  <-- 东八区直接少 1 天！
+格式化保真解析       : "2026-12-18"                <-- 跨时区严格保留日历原值`,
+            },
+          },
+          {
+            heading: 'WPS 与财务报表常见杀手：合并单元格与 __EMPTY 幽灵空列',
+            paragraphs: [
+              '国内办公高频使用的 WPS 表格、ERP 导出报表和财务模板，经常在第一行放一整行合并单元格大标题（如“2026年12月销售明细表”），中间夹杂分组表头或装饰空列。',
+              '普通转换工具一遇到这种表，立刻把空列命名为 __EMPTY、__EMPTY_1、__EMPTY_2，或者遇到两列都叫「备注」/「金额」时直接用后一列覆盖前一列，悄悄吃掉业务数据；如果表头碰巧出现 toString、valueOf 等 JS 原型字段名，老旧脚本甚至会生成错乱键名。',
+            ],
+            bullets: [
+              '导出 JSON 前先确认有效表头所在行，删掉顶部装饰性合并标题行，避免整表被识别成 __EMPTY 列。',
+              '防同名列覆盖：SnapKitLab 内部使用原型安全的 Map 对同名表头自动编号去重，绝不悄悄吞掉重复列，也不会被 toString / valueOf 表头触发异常。',
+              '跨时区日期保真与 GBK / UTF-16 自动识别：直接读取格式化文本与安全日期值，无需手动改编码或写 VBA 宏。',
+            ],
+          },
+          {
+            heading: '财务/工资日期表严禁上传云端：100% 本地离线安全转换',
+            paragraphs: [
+              '发薪日、开票日、合同到期日都属于核心商业敏感数据，为了修复日期格式或清理 WPS 空列就把文件上传到陌生在线网站，合规风险极高。',
+              'SnapKitLab 采用 MIT 开源纯前端架构，加载一次即可断网运行（离线 PWA）。支持多 Sheet 切换、嵌套点号字段还原与一键导出格式化 JSON，全程文件零外传。',
+            ],
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: 'guide-openai-anthropic-gemini-batch-api-comparison',
+    relatedToolId: 'openai-batch-jsonl-to-excel',
+    secondaryToolId: 'jsonl-to-csv',
+    copy: {
+      en: {
+        title: 'OpenAI vs Anthropic vs Gemini Batch API JSONL Formats: Unified Parsing, Failure Modes & 50% Cost Audit',
+        summary:
+          'Stop maintaining three fragile Python scripts for OpenAI, Anthropic, and Gemini Batch API outputs. Compare every JSONL schema quirk, silent failure mode (status_code: 0, SAFETY blocks, max_tokens), and audit 50%-off batch spend locally.',
+        readTime: '6 min read',
+        publishedDate: '2026-12-18',
+        tag: 'AI / LLM Workflows',
+        ctaLabel: 'Open Multi-Provider AI Batch Workbench',
+        ctaDescription:
+          'Auto-detects OpenAI, Anthropic, and Gemini Batch JSONL, flags silent drops/truncation/SAFETY blocks separately from usable outputs, estimates 50%-off Batch cost, and exports clean Excel + retry.jsonl locally.',
+        sections: [
+          {
+            heading: 'Why Multi-Model Teams Break Their Batch Pipelines When Switching Providers',
+            paragraphs: [
+              'OpenAI, Anthropic Claude, and Google Gemini all offer 50%-off asynchronous Batch APIs with a 24-hour SLA—making them the default choice for offline evals, catalog enrichment, translation, and bulk document extraction.',
+              'The headache starts when the job completes: all three providers use completely different JSONL envelopes, request ID keys, token field names, and silent-failure representations. A parser written for OpenAI breaks immediately on Anthropic Message Batches or Gemini Batch outputs.',
+            ],
+            code: {
+              label: 'Side-by-Side Batch JSONL Schema Differences (2026)',
+              content: `Field / Concept   | OpenAI Batch API              | Anthropic Message Batches     | Google Gemini Batch API
+------------------+-------------------------------+-------------------------------+-------------------------------------
+Correlation ID    | custom_id                     | custom_id                     | key (or custom_id)
+Reply Text Path   | response.body.choices[0]...   | result.message.content[0]...  | response.candidates[0].content.parts
+Token Fields      | prompt_tokens / completion_.. | input_tokens / output_tokens  | promptTokenCount / candidatesToken..
+Truncation Flag   | finish_reason: "length"       | stop_reason: "max_tokens"     | finishReason: "MAX_TOKENS"
+Safety / Refusal  | content_filter / refusal      | stop_reason: "refusal"        | promptFeedback.blockReason: "SAFETY"
+Silent Drop Mode  | status_code: 0, error: null   | result.type: expired/canceled | candidates: [] with HTTP 200`,
+            },
+          },
+          {
+            heading: 'The Hidden Production Bug: Counting Blocked or Truncated HTTP 200 Rows as "Success"',
+            paragraphs: [
+              'Across all three providers, checking only whether an error object exists is not enough. In Gemini Batch runs, a safety-blocked prompt returns an HTTP 200 response object with empty candidates and promptFeedback.blockReason = "SAFETY". In OpenAI and Anthropic runs, a response cut off mid-JSON by max_tokens still returns HTTP 200 / succeeded.',
+              'If your audit script counts those rows as valid successes, downstream datasets quietly absorb empty strings, truncated JSON, or refusal disclaimers. A production-grade auditor must keep three buckets strictly separate:',
+            ],
+            bullets: [
+              'Clean Usable Outputs: HTTP 200 / succeeded with actual assistant text and normal completion (stop / end_turn / STOP).',
+              'Needs Review (Not Usable Yet): finish_reason: length / max_tokens / MAX_TOKENS, content_filter, refusal, or Gemini SAFETY blocks—kept out of clean success totals so you never ship broken text.',
+              'Retryable Failures & Missing IDs: status_code: 0 silent drops, 429/5xx errors, expired jobs, and submitted custom_ids absent from output.jsonl—bundled cleanly into retry.jsonl.',
+            ],
+          },
+          {
+            heading: 'Auditing 50%-Off Batch Spend & Reconciling 3 Files Without Uploading Prompts',
+            paragraphs: [
+              'Because Batch jobs routinely run tens of thousands of rows overnight, a subtle prompt-template bug or unexpected output length can quietly burn hundreds of dollars before anyone opens the billing dashboard.',
+              'SnapKitLab auto-detects OpenAI, Anthropic, and Gemini Batch JSONL files 100% locally in browser memory, totals exact prompt/completion tokens, computes a quick 50%-off Batch cost sanity estimate, joins input.jsonl + output.jsonl + error.jsonl by custom_id, and exports both clean Excel workbooks and ready-to-resubmit retry.jsonl files—without uploading proprietary prompts to any server.',
+            ],
+          },
+        ],
+      },
+      zh: {
+        title: 'OpenAI vs Anthropic vs Gemini 三大 Batch API 的 JSONL 格式对比、暗坑排查与 5 折费用审计',
+        summary:
+          '不用再为三家大模型批处理各自维护一套脆弱的 Python 解析脚本！一文对比 OpenAI、Anthropic Claude、Google Gemini Batch JSONL 字段差异、静默丢弃/安全拦截/截断判定口径与 5 折费用本地审计方案。',
+        readTime: '6 分钟阅读',
+        publishedDate: '2026-12-18',
+        tag: 'AI / 大模型工程',
+        ctaLabel: '立即打开三家通吃 AI Batch 审计工作台',
+        ctaDescription:
+          '自动识别 OpenAI / Anthropic / Gemini Batch JSONL，将正常可用、待复核（拦截/截断/拒答）与失败任务严格分桶统计，内置 5 折费用估算与一键导出 retry.jsonl，全程本地零上传。',
+        sections: [
+          {
+            heading: '为什么多模型团队切换 Batch API 时，解析脚本总是集体报废？',
+            paragraphs: [
+              'OpenAI、Anthropic Claude 和 Google Gemini 都提供了 5 折优惠、24 小时内交付的异步 Batch API，几乎是离线评测、海量商品翻译、工单分类和文档抽取的标配省钱方案。',
+              '但只要团队同时跑两三家模型，就会立刻撞墙：三家的 JSONL 嵌套层级、主键字段、Token 命名以及失败/截断/安全拦截的表示方式完全不统一，为 OpenAI 写的脚本拿到 Claude 或 Gemini 上直接报错。',
+            ],
+            code: {
+              label: '三大模型 Batch API 输出 JSONL 核心结构对照表（2026）',
+              content: `核心字段 / 异常   | OpenAI Batch API              | Anthropic Message Batches     | Google Gemini Batch API
+------------------+-------------------------------+-------------------------------+-------------------------------------
+任务关联主键      | custom_id                     | custom_id                     | key (或 custom_id)
+回复正文路径      | response.body.choices[0]...   | result.message.content[0]...  | response.candidates[0].content.parts
+Token 统计字段    | prompt_tokens / completion_.. | input_tokens / output_tokens  | promptTokenCount / candidatesToken..
+输出截断标记      | finish_reason: "length"       | stop_reason: "max_tokens"     | finishReason: "MAX_TOKENS"
+安全拦截 / 拒答   | content_filter / refusal      | stop_reason: "refusal"        | promptFeedback.blockReason: "SAFETY"
+隐形空结果暗坑    | status_code: 0, error: null   | result.type: expired/canceled | 返回 200 但 candidates 为空数组`,
+            },
+          },
+          {
+            heading: '最容易踩的生产暗坑：把 Gemini SAFETY 拦截或截断的 HTTP 200 误算为“成功”',
+            paragraphs: [
+              '无论用哪一家 Batch API，只判断「有没有 error 字段」都是极其危险的：在 Gemini Batch 中，触发安全拦截的请求依然返回 HTTP 200 和 response 对象，只是 candidates 为空、同时在 promptFeedback.blockReason 写着 "SAFETY"；在 OpenAI 和 Anthropic 中，因 max_tokens 写到一半被截断的回复也同样是 HTTP 200 / succeeded。',
+              '如果统计口径把这些不可用结果混进「有效成功数」，整批下游数据就会悄悄混入空字符串或残缺 JSON。可靠的批处理审计必须严格拆成三个互斥桶：',
+            ],
+            bullets: [
+              '正常可用（Clean OK）：HTTP 200 / succeeded，且具备真实回复文本、结束原因正常（stop / end_turn / STOP）。',
+              '待人工复核（不计入成功）：输出截断（length / max_tokens / MAX_TOKENS）、安全拦截（SAFETY / content_filter）、模型拒答（refusal）或空正文——绝不拉高虚高成功率，也不会盲目原样塞进重试文件。',
+              '可重跑失败与缺失（写入 retry.jsonl）：status_code: 0 静默丢弃、429/5xx 报错、任务过期以及 input.jsonl 中提交过但未返回的缺失 custom_id。',
+            ],
+          },
+          {
+            heading: '5 折 Batch 费用本地核对 + 零上传隐私保障',
+            paragraphs: [
+              '跑上万条批处理任务时，Prompt 模板多带了一段历史上下文，或者某个模型输出超长，都可能在账单出炉前悄悄烧掉几百美元。',
+              'SnapKitLab 原生自动识别 OpenAI、Anthropic 与 Gemini 三家 Batch JSONL，100% 在浏览器本地汇总精确 Token 消耗并按公开 5 折单价给出费用核对估算，同时支持按 custom_id 关联 input/output/error 三文件，一键导出干净 Excel 与精准 retry.jsonl，涉密业务 Prompt 绝不上传第三方服务器。',
             ],
           },
         ],

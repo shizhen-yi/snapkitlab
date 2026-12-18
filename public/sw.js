@@ -1,7 +1,7 @@
 // SnapKitLab Offline-Ready PWA Service Worker (MIT Open Source)
 // Strictly caches same-origin static HTML/JS/CSS assets so every converter
 // continues working 100% offline even when Wi-Fi is disconnected.
-const CACHE_NAME = 'snapkitlab-offline-v1.2.2';
+const CACHE_NAME = 'snapkitlab-offline-v1.3.0';
 const CORE_SHELL = ['/', '/favicon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

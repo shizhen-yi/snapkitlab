@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  classifyUnsafePrecisionNumbers,
   detectUnsafePrecisionNumbers,
   detectUnsafeYamlNumbers,
   stringifyUnsafePrecisionNumbers,
   stringifyUnsafeYamlNumbers,
 } from '../src/utils/bigIntGuard.ts';
+import { detectDuplicateJsonKeys } from '../src/utils/jsonRepair.ts';
+import { getAllStaticRoutes } from '../src/config/routes.ts';
 import {
   buildCsvContent,
   buildXlsxArrayBuffer,
@@ -473,4 +476,114 @@ test('v1.2.2 BUG-027: Chinese pagination translations contain no hardcoded Engli
   assert.equal(TRANSLATIONS.en.perPageOption(25), '25 / page');
   assert.ok(!/[a-zA-Z]/.test(TRANSLATIONS.zh.firstPage));
   assert.ok(!/[a-zA-Z]/.test(TRANSLATIONS.zh.nextPage));
+});
+
+test('v1.3.0 SK-01: High-precision decimals are classified separately from long integer IDs', () => {
+  const decimalsOnly =
+    '[{"invoice":1,"amount":123456789012345.68},{"invoice":2,"amount":123456789012345.69},{"invoice":3,"amount":"123456789012345.68"}]';
+  const tokens = detectUnsafePrecisionNumbers(decimalsOnly, 10);
+  assert.deepEqual(classifyUnsafePrecisionNumbers(tokens), {
+    intCount: 0,
+    decimalCount: 2,
+    totalCount: 2,
+  });
+  assert.ok(!TRANSLATIONS.zh.unsafeDecimalWarning(2).includes('长整数'));
+  assert.ok(TRANSLATIONS.zh.unsafeDecimalWarning(2).includes('高精度小数'));
+
+  const mixed = '[{"id":1234567890123456789,"amount":123456789012345.68}]';
+  assert.deepEqual(classifyUnsafePrecisionNumbers(detectUnsafePrecisionNumbers(mixed, 10)), {
+    intCount: 1,
+    decimalCount: 1,
+    totalCount: 2,
+  });
+});
+
+test('v1.3.0 SK-03: Gemini SAFETY blocks and truncated/filtered rows are never counted as usable successes', () => {
+  // Single Gemini SAFETY row with empty candidates
+  const singleEmpty =
+    '{"key":"g3","response":{"candidates":[],"promptFeedback":{"blockReason":"SAFETY"}}}';
+  const resSingle = parseJsonlTableSync(singleEmpty, {
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+  assert.equal(resSingle.summary.detectedFormat, 'gemini-batch');
+  assert.equal(resSingle.summary.successCount, 0);
+  assert.equal(resSingle.summary.errorCount, 0);
+  assert.equal(resSingle.summary.needsReviewCount, 1);
+  assert.equal(resSingle.preview.rows[0].finish_reason, 'BLOCKED_SAFETY');
+  assert.equal(resSingle.preview.rows[0].assistant_output, null);
+
+  // Single Gemini SAFETY row WITHOUT candidates key
+  const singleNoCand = '{"key":"g3","response":{"promptFeedback":{"blockReason":"SAFETY"}}}';
+  const resNoCand = parseJsonlTableSync(singleNoCand, {
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+  assert.equal(resNoCand.summary.detectedFormat, 'gemini-batch');
+  assert.equal(resNoCand.summary.successCount, 0);
+  assert.equal(resNoCand.summary.needsReviewCount, 1);
+
+  // Mixed 3-row Gemini batch: 1 clean STOP, 1 HTTP 400 error, 1 SAFETY block
+  const mixedGemini = [
+    '{"key":"g1","response":{"candidates":[{"content":{"parts":[{"text":"one"},{"text":"two"}],"role":"model"},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":9,"totalTokenCount":19}}}',
+    '{"key":"g2","error":{"code":400,"message":"test error"}}',
+    '{"key":"g3","response":{"promptFeedback":{"blockReason":"SAFETY"}}}',
+  ].join('\n');
+  const resMixed = parseJsonlTableSync(mixedGemini, {
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+  assert.equal(resMixed.summary.totalRecords, 3);
+  assert.equal(resMixed.summary.successCount, 1);
+  assert.equal(resMixed.summary.errorCount, 1);
+  assert.equal(resMixed.summary.needsReviewCount, 1);
+
+  // OpenAI refusal / content_filter / length must also stay out of successCount
+  const openAiMixed = [
+    '{"id":"1","custom_id":"1","response":{"status_code":200,"body":{"choices":[{"message":{"role":"assistant","content":null,"refusal":"declined"},"finish_reason":"stop"}]}},"error":null}',
+    '{"id":"2","custom_id":"2","response":{"status_code":200,"body":{"choices":[{"message":{"role":"assistant","content":null},"finish_reason":"content_filter"}]}},"error":null}',
+    '{"id":"3","custom_id":"3","response":{"status_code":200,"body":{"choices":[{"message":{"role":"assistant","content":"cut off"},"finish_reason":"length"}]}},"error":null}',
+    '{"id":"4","custom_id":"4","response":{"status_code":200,"body":{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}},"error":null}',
+  ].join('\n');
+  const resOpenAi = parseJsonlTableSync(openAiMixed, {
+    flattenNested: true,
+    skipInvalidLines: false,
+    aiCleanExtract: true,
+  });
+  assert.equal(resOpenAi.summary.successCount, 1);
+  assert.equal(resOpenAi.summary.errorCount, 0);
+  assert.equal(resOpenAi.summary.needsReviewCount, 3);
+});
+
+test('v1.3.0 SK-04, SK-05, SK-06 & UX-3: Clear diff column labels, side-specific CSV quote warnings, escape hint, duplicate JSON keys, and 54 SSG routes', () => {
+  // SK-04: Never say "表A缺失列" for columns that exist in Table A and are missing in Table B
+  assert.ok(!TRANSLATIONS.zh.diffStatRemovedCols('refund').includes('表A缺失列'));
+  assert.ok(TRANSLATIONS.zh.diffStatRemovedCols('refund').includes('仅表 A 存在列'));
+  assert.ok(TRANSLATIONS.en.diffStatRemovedCols('refund').includes('Only in Table A'));
+  assert.ok(TRANSLATIONS.zh.diffStatAddedCols('refund').includes('仅表 B 存在列'));
+
+  // SK-05: Side-specific CSV malformed quote warnings identify Table A vs Table B explicitly
+  const warnA = TRANSLATIONS.zh.csvMalformedQuoteWarningForSide(TRANSLATIONS.zh.diffTableALabel, 2);
+  const warnB = TRANSLATIONS.zh.csvMalformedQuoteWarningForSide(TRANSLATIONS.zh.diffTableBLabel, 2);
+  assert.ok(warnA.includes('表 A') && warnA.includes('第 2 行'));
+  assert.ok(warnB.includes('表 B') && warnB.includes('第 2 行'));
+
+  // SK-06: Keyboard escape hint exists in both languages
+  assert.ok(TRANSLATIONS.en.editorEscapeHint.includes('Esc'));
+  assert.ok(TRANSLATIONS.zh.editorEscapeHint.includes('Esc'));
+
+  // UX-3: Duplicate JSON keys detected within same object, zero false positives across sibling objects
+  assert.deepEqual(detectDuplicateJsonKeys('{ "name": "张三", "name": "李四" }'), ['name']);
+  assert.deepEqual(detectDuplicateJsonKeys('[{"name":"A"},{"name":"B"}]'), []);
+
+  // 10/10 guides -> 54 static routes
+  const routes = getAllStaticRoutes();
+  assert.equal(routes.length, 54);
+  assert.ok(routes.some((r) => r.pageId === 'guide-wps-excel-date-timezone-shift' && r.language === 'zh'));
+  assert.ok(
+    routes.some((r) => r.pageId === 'guide-openai-anthropic-gemini-batch-api-comparison' && r.language === 'en')
+  );
 });

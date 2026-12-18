@@ -1731,6 +1731,82 @@ export const PAGES: PageDefinition[] = [
     },
   },
   {
+    id: 'guide-wps-excel-date-timezone-shift',
+    slug: 'guides/fix-excel-date-off-by-one-day-timezone-and-wps-merged-cells',
+    category: 'guides',
+    isTool: false,
+    priority: '0.8',
+    copy: {
+      en: {
+        title: 'Fix Excel Date Off-by-One-Day Timezone Shifts & WPS Merged-Cell __EMPTY Columns in JSON | SnapKitLab',
+        description:
+          'Why Excel dates like 2026-12-18 turn into 46374 or 2026-12-17T16:00:00.000Z when converting to JSON—and how to preserve exact calendar dates and eliminate WPS __EMPTY phantom columns locally.',
+        keywords:
+          'Excel date off by one day JSON, SheetJS timezone date shift fix, Excel serial number 46374 to date, WPS merged cells __EMPTY columns JSON, convert Excel to JSON keep date format',
+        h1: 'Fixing Excel Date Off-by-One-Day Timezone Shifts & WPS Merged-Cell Phantom Columns',
+        heroSubtitle:
+          'Understand Excel date serial numbers, UTC+8 timezone shifts, and WPS __EMPTY merged-header pitfalls when converting spreadsheets to JSON locally.',
+        navLabel: 'Excel Dates & WPS Merged Cells',
+        cardSummary: 'Stop Excel dates shifting back by 1 day in UTC+8 and clean WPS __EMPTY phantom columns locally.',
+        useCaseTitle: 'Guide',
+        highlights: [],
+        faqs: [],
+      },
+      zh: {
+        title: 'Excel 转 JSON 日期少一天（UTC+8 偏移）与 WPS 合并单元格幽灵空列修复指南 | SnapKitLab',
+        description:
+          '彻底解决 Excel / WPS 表格转 JSON 时日期变成 46374 或东八区偏移少一天（2026-12-17T16:00:00.000Z）、合并表头出现 __EMPTY 幽灵空列与同名列覆盖问题。',
+        keywords:
+          'Excel转JSON日期少一天, SheetJS时区偏移UTC+8, Excel日期序列号转字符串, WPS合并单元格__EMPTY空列, 本地Excel转JSON防覆盖',
+        h1: 'Excel 转 JSON 日期少一天（UTC+8 偏移）与 WPS 合并单元格幽灵空列修复指南',
+        heroSubtitle: '拆解 Excel 日期序列号与东八区跨日偏移原理，本地无损清理 WPS 合并表头与同名列覆盖暗坑。',
+        navLabel: 'Excel 日期偏移与 WPS 避坑',
+        cardSummary: '解决 Excel 转 JSON 日期少一天与 WPS 合并单元格幽灵空列问题。',
+        useCaseTitle: '实战指南',
+        highlights: [],
+        faqs: [],
+      },
+    },
+  },
+  {
+    id: 'guide-openai-anthropic-gemini-batch-api-comparison',
+    slug: 'guides/openai-anthropic-gemini-batch-api-jsonl-format-cost-audit',
+    category: 'guides',
+    isTool: false,
+    priority: '0.85',
+    copy: {
+      en: {
+        title: 'OpenAI vs Anthropic vs Gemini Batch API JSONL Formats, Silent Failures & 50% Cost Audit | SnapKitLab',
+        description:
+          'Side-by-side schema guide for OpenAI, Anthropic Claude, and Google Gemini Batch API .jsonl files—catching status_code: 0, SAFETY blocks, max_tokens truncation, and auditing 50%-off batch spend locally.',
+        keywords:
+          'OpenAI vs Anthropic vs Gemini Batch API, Gemini Batch JSONL to Excel, Anthropic Message Batches JSONL parser, Gemini promptFeedback SAFETY block batch, Batch API 50% cost calculator',
+        h1: 'OpenAI vs Anthropic vs Gemini Batch API JSONL Formats & 50% Cost Audit Guide',
+        heroSubtitle:
+          'Compare all three Batch API JSONL schemas side by side, separate usable replies from SAFETY blocks and truncation, and audit 50%-off batch spend 100% locally.',
+        navLabel: 'OpenAI vs Claude vs Gemini Batch',
+        cardSummary: 'Unified guide to OpenAI, Anthropic, and Gemini Batch JSONL schemas, SAFETY blocks, and 50% cost audits.',
+        useCaseTitle: 'Guide',
+        highlights: [],
+        faqs: [],
+      },
+      zh: {
+        title: 'OpenAI vs Anthropic vs Gemini 三大 Batch API JSONL 格式对比与 5 折费用审计 | SnapKitLab',
+        description:
+          '一文对比 OpenAI、Anthropic Claude 与 Google Gemini Batch API 输出 JSONL 字段差异，拆解 status_code: 0 静默丢弃、Gemini SAFETY 拦截、max_tokens 截断统计口径与 5 折费用本地审计。',
+        keywords:
+          'OpenAI Anthropic Gemini Batch API 对比, Gemini Batch JSONL 转 Excel, Anthropic Batch 解析工具, Gemini SAFETY 拦截统计, AI Batch API 费用估算',
+        h1: 'OpenAI vs Anthropic vs Gemini 三大 Batch API JSONL 格式对比与 5 折费用审计',
+        heroSubtitle: '对比三家大模型批处理 JSONL 字段结构与隐形失败暗坑，一处搞定干净 Excel 导出、费用估算与 retry.jsonl。',
+        navLabel: '三大 AI Batch 格式对比与费用审计',
+        cardSummary: '横向对比 OpenAI、Claude、Gemini Batch JSONL 格式、安全拦截与 5 折费用审计。',
+        useCaseTitle: '实战指南',
+        highlights: [],
+        faqs: [],
+      },
+    },
+  },
+  {
     id: 'about',
     slug: 'about',
     category: 'legal',
@@ -2011,6 +2087,9 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       publisher: orgEntity,
     });
   } else if (page.category === 'guides' && pageId !== 'guides') {
+    const isDec18Guide =
+      pageId === 'guide-wps-excel-date-timezone-shift' ||
+      pageId === 'guide-openai-anthropic-gemini-batch-api-comparison';
     const isDec17Guide =
       pageId === 'guide-bigint-snowflake-ids' ||
       pageId === 'guide-diffchecker-local-excel-diff';
@@ -2024,18 +2103,22 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       description: copy.description,
       url,
       inLanguage: language === 'zh' ? 'zh-CN' : 'en',
-      datePublished: isDec17Guide
-        ? '2026-12-17'
-        : isNewV12Guide
-          ? '2026-12-16'
-          : '2026-12-14',
-      dateModified: isDec17Guide
-        ? '2026-12-17'
-        : isNewV12Guide
-          ? '2026-12-16'
-          : pageId === 'guide-openai-batch-jsonl'
-            ? '2026-12-15'
+      datePublished: isDec18Guide
+        ? '2026-12-18'
+        : isDec17Guide
+          ? '2026-12-17'
+          : isNewV12Guide
+            ? '2026-12-16'
             : '2026-12-14',
+      dateModified: isDec18Guide
+        ? '2026-12-18'
+        : isDec17Guide
+          ? '2026-12-17'
+          : isNewV12Guide
+            ? '2026-12-16'
+            : pageId === 'guide-openai-batch-jsonl'
+              ? '2026-12-15'
+              : '2026-12-14',
       author: orgEntity,
       publisher: orgEntity,
     });
@@ -2046,7 +2129,7 @@ export function buildStructuredData(pageId: PageId, language: Language): Record<
       name: copy.h1,
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Any (Web Browser)',
-      softwareVersion: '1.2.1',
+      softwareVersion: '1.3.0',
       license: 'https://opensource.org/licenses/MIT',
       url,
       description: copy.description,

@@ -256,3 +256,117 @@ export function repairLenientJson(rawInput: string, indent: 2 | 4 = 2): JsonRepa
     };
   }
 }
+
+/**
+ * Scans valid JSON text to detect duplicate object keys within the same object scope
+ * (e.g. `{"name": "A", "name": "B"}`), which `JSON.parse` would silently overwrite.
+ */
+export function detectDuplicateJsonKeys(rawInput: string, limit = 5): string[] {
+  const input = rawInput.charCodeAt(0) === 0xfeff ? rawInput.slice(1) : rawInput;
+  if (!input || !input.includes('{') || !input.includes(':')) return [];
+
+  const duplicates: string[] = [];
+  const dupSet = new Set<string>();
+
+  type Frame =
+    | { type: 'array' }
+    | { type: 'object'; keys: Set<string>; expectingKey: boolean };
+
+  const stack: Frame[] = [];
+  const len = input.length;
+  let i = 0;
+
+  while (i < len) {
+    const ch = input[i];
+
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      i++;
+      continue;
+    }
+
+    if (ch === '"') {
+      const start = i;
+      i++;
+      while (i < len) {
+        if (input[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (input[i] === '"') {
+          i++;
+          break;
+        }
+        i++;
+      }
+      const rawToken = input.slice(start, i);
+      const top = stack[stack.length - 1];
+      if (top && top.type === 'object' && top.expectingKey) {
+        let look = i;
+        while (look < len && /\s/.test(input[look])) look++;
+        if (input[look] === ':') {
+          let decodedKey = rawToken.slice(1, -1);
+          try {
+            decodedKey = JSON.parse(rawToken) as string;
+          } catch {
+            // Keep raw slice if unescaped
+          }
+          if (top.keys.has(decodedKey)) {
+            if (!dupSet.has(decodedKey)) {
+              dupSet.add(decodedKey);
+              duplicates.push(decodedKey);
+              if (duplicates.length >= limit) return duplicates;
+            }
+          } else {
+            top.keys.add(decodedKey);
+          }
+          top.expectingKey = false;
+        }
+      }
+      continue;
+    }
+
+    if (ch === '{') {
+      const top = stack[stack.length - 1];
+      if (top && top.type === 'object') top.expectingKey = false;
+      stack.push({ type: 'object', keys: new Set<string>(), expectingKey: true });
+      i++;
+      continue;
+    }
+
+    if (ch === '[') {
+      const top = stack[stack.length - 1];
+      if (top && top.type === 'object') top.expectingKey = false;
+      stack.push({ type: 'array' });
+      i++;
+      continue;
+    }
+
+    if (ch === '}' || ch === ']') {
+      stack.pop();
+      i++;
+      continue;
+    }
+
+    if (ch === ',') {
+      const top = stack[stack.length - 1];
+      if (top && top.type === 'object') {
+        top.expectingKey = true;
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === ':') {
+      const top = stack[stack.length - 1];
+      if (top && top.type === 'object') {
+        top.expectingKey = false;
+      }
+      i++;
+      continue;
+    }
+
+    i++;
+  }
+
+  return duplicates;
+}

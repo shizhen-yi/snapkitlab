@@ -314,7 +314,9 @@ export function detectAiJsonlFormat(items: unknown[]): AiJsonlFormat {
     } else if (
       ('key' in rec || 'request' in rec) &&
       ((isRecord(rec.response) &&
-        ('candidates' in rec.response || 'usageMetadata' in rec.response)) ||
+        ('candidates' in rec.response ||
+          'usageMetadata' in rec.response ||
+          'promptFeedback' in rec.response)) ||
         (isRecord(rec.status) && ('code' in rec.status || 'message' in rec.status)) ||
         ('key' in rec && !('custom_id' in rec) && isRecord(rec.error)))
     ) {
@@ -353,6 +355,7 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
   needsReview: boolean;
+  unusableReview: boolean;
   reviewNote: string | null;
   silentDrop: boolean;
   promptTokens: number;
@@ -369,6 +372,8 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
   let assistantOutput: string | null = null;
   let finishReason: string | null = null;
   const reviewReasons: string[] = [];
+  let unusableReview = false;
+  let hasToolCalls = false;
   const model: string | null = body && typeof body.model === 'string' ? body.model : null;
 
   // Chat Completions API shape
@@ -380,8 +385,12 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
         if (extractedText) {
           assistantOutput = extractedText;
         }
+        if (Array.isArray(first.message.tool_calls) && first.message.tool_calls.length > 0) {
+          hasToolCalls = true;
+        }
         if (typeof first.message.refusal === 'string' && first.message.refusal.trim()) {
           reviewReasons.push(`Refusal: ${first.message.refusal.trim()}`);
+          unusableReview = true;
         }
       } else if (typeof first.text === 'string') {
         assistantOutput = first.text;
@@ -390,8 +399,12 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
         finishReason = first.finish_reason;
         if (finishReason === 'length') {
           reviewReasons.push('Truncated (finish_reason: length — hit max_tokens)');
+          unusableReview = true;
         } else if (finishReason === 'content_filter') {
           reviewReasons.push('Filtered (finish_reason: content_filter)');
+          unusableReview = true;
+        } else if (finishReason === 'tool_calls' || finishReason === 'function_call') {
+          hasToolCalls = true;
         }
       }
     }
@@ -402,12 +415,18 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
     // OpenAI Responses API shape
     const chunks: string[] = [];
     for (const outItem of body.output) {
-      if (isRecord(outItem) && Array.isArray(outItem.content)) {
-        const text = extractMessageContent(outItem.content);
-        if (text) chunks.push(text);
-        for (const part of outItem.content) {
-          if (isRecord(part) && part.type === 'refusal' && typeof part.refusal === 'string' && part.refusal.trim()) {
-            reviewReasons.push(`Refusal: ${part.refusal.trim()}`);
+      if (isRecord(outItem)) {
+        if (outItem.type === 'function_call' || outItem.type === 'tool_call') {
+          hasToolCalls = true;
+        }
+        if (Array.isArray(outItem.content)) {
+          const text = extractMessageContent(outItem.content);
+          if (text) chunks.push(text);
+          for (const part of outItem.content) {
+            if (isRecord(part) && part.type === 'refusal' && typeof part.refusal === 'string' && part.refusal.trim()) {
+              reviewReasons.push(`Refusal: ${part.refusal.trim()}`);
+              unusableReview = true;
+            }
           }
         }
       }
@@ -421,6 +440,7 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
             ? body.incomplete_details.reason
             : 'incomplete';
         reviewReasons.push(`Incomplete (${reason})`);
+        unusableReview = true;
       }
     }
   } else if (body && typeof body.output_text === 'string') {
@@ -466,6 +486,10 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = !silentDrop && !errorText && (statusCode === null || (statusCode >= 200 && statusCode < 300));
+  if (ok && !assistantOutput && !hasToolCalls && reviewReasons.length === 0) {
+    reviewReasons.push('Empty output (HTTP 200 with no assistant text)');
+    unusableReview = true;
+  }
   const reviewNote = reviewReasons.length > 0 ? reviewReasons.join('; ') : null;
   const needsReview = ok && reviewReasons.length > 0;
   const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
@@ -485,6 +509,7 @@ function extractOpenAiBatchRow(rec: Record<string, unknown>): {
     },
     ok,
     needsReview,
+    unusableReview: ok && unusableReview,
     reviewNote,
     silentDrop,
     promptTokens,
@@ -498,6 +523,7 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
   needsReview: boolean;
+  unusableReview: boolean;
   reviewNote: string | null;
   silentDrop: boolean;
   promptTokens: number;
@@ -512,13 +538,21 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   const model = message && typeof message.model === 'string' ? message.model : null;
   const stopReason =
     message && typeof message.stop_reason === 'string' ? message.stop_reason : null;
-  const assistantOutput = message ? extractMessageContent(message.content) : null;
+  const assistantOutput = message ? extractMessageContent(message.content) || null : null;
+  const hasToolUse =
+    stopReason === 'tool_use' ||
+    (message &&
+      Array.isArray(message.content) &&
+      message.content.some((part) => isRecord(part) && part.type === 'tool_use'));
 
   const reviewReasons: string[] = [];
+  let unusableReview = false;
   if (stopReason === 'max_tokens') {
     reviewReasons.push('Truncated (stop_reason: max_tokens)');
+    unusableReview = true;
   } else if (stopReason === 'refusal') {
     reviewReasons.push('Refusal (stop_reason: refusal)');
+    unusableReview = true;
   }
 
   const usage = message && isRecord(message.usage) ? message.usage : null;
@@ -539,6 +573,10 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = resultType === 'succeeded' && !errorText;
+  if (ok && !assistantOutput && !hasToolUse && reviewReasons.length === 0) {
+    reviewReasons.push('Empty output (no assistant text returned)');
+    unusableReview = true;
+  }
   const reviewNote = reviewReasons.length > 0 ? reviewReasons.join('; ') : null;
   const needsReview = ok && reviewReasons.length > 0;
   const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
@@ -558,6 +596,7 @@ function extractAnthropicBatchRow(rec: Record<string, unknown>): {
     },
     ok,
     needsReview,
+    unusableReview: ok && unusableReview,
     reviewNote,
     silentDrop: false,
     promptTokens,
@@ -582,6 +621,7 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
   row: Record<string, unknown>;
   ok: boolean;
   needsReview: boolean;
+  unusableReview: boolean;
   reviewNote: string | null;
   silentDrop: boolean;
   promptTokens: number;
@@ -601,6 +641,8 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
   let assistantOutput: string | null = null;
   let finishReason: string | null = null;
   const reviewReasons: string[] = [];
+  let unusableReview = false;
+  let hasFunctionCall = false;
 
   if (response && Array.isArray(response.candidates) && response.candidates.length > 0) {
     const first = response.candidates[0];
@@ -608,18 +650,28 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
       if (isRecord(first.content)) {
         const text = extractGeminiPartsText(first.content.parts);
         if (text) assistantOutput = text;
+        if (
+          Array.isArray(first.content.parts) &&
+          first.content.parts.some((p) => isRecord(p) && 'functionCall' in p)
+        ) {
+          hasFunctionCall = true;
+        }
       }
       if (typeof first.finishReason === 'string') {
         finishReason = first.finishReason;
         if (finishReason === 'MAX_TOKENS') {
           reviewReasons.push('Truncated (finishReason: MAX_TOKENS)');
+          unusableReview = true;
         } else if (
           finishReason === 'SAFETY' ||
           finishReason === 'RECITATION' ||
           finishReason === 'PROHIBITED_CONTENT' ||
-          finishReason === 'BLOCKLIST'
+          finishReason === 'BLOCKLIST' ||
+          finishReason === 'SPII' ||
+          finishReason === 'OTHER'
         ) {
           reviewReasons.push(`Filtered (finishReason: ${finishReason})`);
+          unusableReview = true;
         }
       }
     }
@@ -635,6 +687,7 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
       finishReason = `BLOCKED_${blockReason}`;
     }
     reviewReasons.push(`Prompt blocked (promptFeedback: ${blockReason})`);
+    unusableReview = true;
   }
 
   const usage = response && isRecord(response.usageMetadata) ? response.usageMetadata : null;
@@ -674,6 +727,10 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
   }
 
   const ok = !errorText && response !== null;
+  if (ok && !assistantOutput && !hasFunctionCall && reviewReasons.length === 0) {
+    reviewReasons.push('Empty output (no candidates or text returned)');
+    unusableReview = true;
+  }
   const reviewNote = reviewReasons.length > 0 ? reviewReasons.join('; ') : null;
   const needsReview = ok && reviewReasons.length > 0;
   const estimatedCostUsd = estimateBatchCostUsd(model, promptTokens, completionTokens);
@@ -693,6 +750,7 @@ function extractGeminiBatchRow(rec: Record<string, unknown>): {
     },
     ok,
     needsReview,
+    unusableReview: ok && unusableReview,
     reviewNote,
     silentDrop: false,
     promptTokens,
@@ -819,11 +877,13 @@ export function extractAiJsonlDataset(
             ? extractGeminiBatchRow(rec)
             : extractOpenAiBatchRow(rec);
       rows.push(extracted.row);
-      if (extracted.ok) {
+      if (!extracted.ok) {
+        errorCount++;
+      } else if (extracted.unusableReview) {
+        needsReviewCount++;
+      } else {
         successCount++;
         if (extracted.needsReview) needsReviewCount++;
-      } else {
-        errorCount++;
       }
       if (extracted.silentDrop) silentDropCount++;
       totalPromptTokens += extracted.promptTokens;
@@ -1271,6 +1331,7 @@ export function reconcileAiBatchDataset(
     row: Record<string, unknown>;
     ok: boolean;
     needsReview: boolean;
+    unusableReview: boolean;
     reviewNote: string | null;
     silentDrop: boolean;
     promptTokens: number;
@@ -1318,6 +1379,7 @@ export function reconcileAiBatchDataset(
       row: extracted.row,
       ok: extracted.ok,
       needsReview: extracted.needsReview,
+      unusableReview: extracted.unusableReview,
       reviewNote: extracted.reviewNote,
       silentDrop: extracted.silentDrop,
       promptTokens: extracted.promptTokens,
@@ -1436,9 +1498,10 @@ export function reconcileAiBatchDataset(
 
     matchedCount++;
     const isDupRes = resList.length > 1;
-    const anySucceeded = resList.some((r) => r.ok);
+    const anyCleanSucceeded = resList.some((r) => r.ok && !r.unusableReview);
+    const anyNonFailed = resList.some((r) => r.ok);
     const anyFailed = resList.some((r) => !r.ok);
-    const hasStatusConflict = anySucceeded && anyFailed;
+    const hasStatusConflict = anyNonFailed && anyFailed;
     if (hasStatusConflict) {
       statusConflictCount++;
     }
@@ -1453,9 +1516,9 @@ export function reconcileAiBatchDataset(
             ? 'dup_response'
             : null;
 
-    if (anySucceeded) {
+    if (anyCleanSucceeded) {
       succeededCount++;
-    } else {
+    } else if (!anyNonFailed) {
       failedUniqueCount++;
       if (req.hasExplicitId) {
         retryLines.push(req.rawLine);

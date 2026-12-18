@@ -78,7 +78,16 @@ export function ColumnSelector({
     document.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', handleReposition);
     window.addEventListener('scroll', handleReposition, true);
+
+    const rafId = window.requestAnimationFrame(() => {
+      const firstCheckbox = popoverRef.current?.querySelector<HTMLElement>(
+        '[role="checkbox"], button'
+      );
+      firstCheckbox?.focus();
+    });
+
     return () => {
+      window.cancelAnimationFrame(rafId);
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', handleReposition);

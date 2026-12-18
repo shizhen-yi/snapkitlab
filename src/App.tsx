@@ -250,12 +250,12 @@ export default function App({ initialPathname }: AppProps) {
   const siblingPages = getSiblingToolPages(pageId);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4">
           {/* Left: Brand & Primary Converter Navigation */}
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 sm:gap-4">
             <a
               href={buildPath('home', language)}
               onClick={(e) => handleNavClick(e, 'home')}

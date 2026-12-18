@@ -106,7 +106,12 @@ html:not(.dark) .cm-wrapper .cm-editor {
 
 html:not(.dark) .cm-wrapper .cm-gutters {
   background-color: #f8fafc !important;
-  color: #94a3b8;
+  color: #64748b;
+}
+
+/* SK-07: Ensure >= 4.5:1 WCAG AA contrast for light-theme placeholders on #F1FAFF active line & #FFFFFF canvas */
+html:not(.dark) .cm-wrapper .cm-placeholder {
+  color: #475569 !important;
 }
 
 .cm-error-line {

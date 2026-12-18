@@ -271,6 +271,14 @@ export interface Translations {
   batchMissingRequestIdWarning: (count: number) => string;
   perPageOption: (n: number) => string;
   diffNoSharedColsBanner: string;
+  // v1.3.0 QA closure & accessibility polish
+  unsafeDecimalWarning: (count: number) => string;
+  unsafeMixedPrecisionWarning: (intCount: number, decimalCount: number) => string;
+  duplicateJsonKeyWarning: (keys: string) => string;
+  editorEscapeHint: string;
+  csvMalformedQuoteWarningForSide: (sideLabel: string, line: number | null) => string;
+  diffColOnlyABadge: string;
+  diffColOnlyBBadge: string;
 }
 
 const en: Translations = {
@@ -529,8 +537,8 @@ const en: Translations = {
   diffStatDirtyCleaned: (n) => `${n} dirty cells cleaned (CHAR(160)/spaces)`,
   diffStatNumericMatched: (n) => `${n} leading-zero/numeric matches`,
   diffStatDuplicates: (a, b) => `Duplicate keys: A(${a}) · B(${b})`,
-  diffStatAddedCols: (cols) => `+Col in B: ${cols}`,
-  diffStatRemovedCols: (cols) => `-Col from A: ${cols}`,
+  diffStatAddedCols: (cols) => `Only in Table B: ${cols}`,
+  diffStatRemovedCols: (cols) => `Only in Table A (missing in B): ${cols}`,
   diffEmptyHint: 'Upload two .xlsx / .csv files or paste table cells above to start reconciling locally.',
   diffNoMatchFilter: 'No rows match the current filter or search query.',
   diffColStatus: 'Status',
@@ -560,6 +568,19 @@ const en: Translations = {
   perPageOption: (n) => `${n} / page`,
   diffNoSharedColsBanner:
     'Table A and Table B share zero column names — automatically comparing added/removed columns so unrelated tables are not marked unchanged.',
+  unsafeDecimalWarning: (count) =>
+    `Detected ${count} high-precision decimal(s) (>15 significant digits) — export preserves exact digits as text to prevent rounding`,
+  unsafeMixedPrecisionWarning: (intCount, decimalCount) =>
+    `Detected ${intCount} long integer ID(s) and ${decimalCount} high-precision decimal(s) (>15 digits) that may lose precision in JS`,
+  duplicateJsonKeyWarning: (keys) =>
+    `Duplicate JSON key(s) detected in the same object (${keys}) — JSON.parse keeps only the last value`,
+  editorEscapeHint: 'Keyboard tip: Press Esc then Tab to leave the editor',
+  csvMalformedQuoteWarningForSide: (sideLabel, line) =>
+    line
+      ? `${sideLabel}: malformed or unclosed double quote near line ${line} — rows may have merged. Please verify the source CSV.`
+      : `${sideLabel}: malformed or unclosed double quote detected — rows may have merged. Please verify the source CSV.`,
+  diffColOnlyABadge: 'Only A',
+  diffColOnlyBBadge: 'Only B',
 };
 
 const zh: Translations = {
@@ -814,8 +835,8 @@ const zh: Translations = {
   diffStatDirtyCleaned: (n) => `已净化 ${n} 处隐形空格/CHAR(160)`,
   diffStatNumericMatched: (n) => `已兼容 ${n} 处前导零/数字格式差异`,
   diffStatDuplicates: (a, b) => `重复主键：表A(${a}) · 表B(${b})`,
-  diffStatAddedCols: (cols) => `表B新增列：${cols}`,
-  diffStatRemovedCols: (cols) => `表A缺失列：${cols}`,
+  diffStatAddedCols: (cols) => `仅表 B 存在列：${cols}`,
+  diffStatRemovedCols: (cols) => `仅表 A 存在列（表 B 缺失）：${cols}`,
   diffEmptyHint: '上传两份 .xlsx / .csv 文件或粘贴表格内容，即可在浏览器本地一键对账。',
   diffNoMatchFilter: '当前筛选条件下没有匹配的记录。',
   diffColStatus: '状态',
@@ -845,6 +866,19 @@ const zh: Translations = {
   perPageOption: (n) => `${n} 条/页`,
   diffNoSharedColsBanner:
     '表 A 与表 B 无任何公共列名，已自动纳入新增/删除列比对，防止不相关表格被误判为「一致」。',
+  unsafeDecimalWarning: (count) =>
+    `检测到 ${count} 个高精度小数（超过 15 位有效数字），为避免精度丢失，导出时将以文本格式保留原始数值`,
+  unsafeMixedPrecisionWarning: (intCount, decimalCount) =>
+    `检测到 ${intCount} 个超长整数 ID 与 ${decimalCount} 个高精度小数（超过 15 位有效数字，JS 直接解析会丢失精度）`,
+  duplicateJsonKeyWarning: (keys) =>
+    `检测到同一 JSON 对象存在重复键名（${keys}），格式化或转换时 JS 解析器只会保留最后一个值`,
+  editorEscapeHint: '键盘提示：按 Esc 后再按 Tab，可将焦点移出编辑器',
+  csvMalformedQuoteWarningForSide: (sideLabel, line) =>
+    line
+      ? `${sideLabel} 第 ${line} 行附近存在未闭合或异常双引号，后续行可能已被合并，请检查源文件。`
+      : `${sideLabel} 存在未闭合或异常双引号，后续行可能已被合并，请检查源文件。`,
+  diffColOnlyABadge: '仅A',
+  diffColOnlyBBadge: '仅B',
 };
 
 export const TRANSLATIONS: Record<Language, Translations> = { en, zh };

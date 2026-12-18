@@ -17,13 +17,14 @@ import type {
   YamlToJsonOptions,
 } from '../types';
 import {
+  classifyUnsafePrecisionNumbers,
   detectUnsafePrecisionNumbers,
   detectUnsafeYamlNumbers,
   stringifyUnsafePrecisionNumbers,
   stringifyUnsafeYamlNumbers,
 } from '../utils/bigIntGuard';
 import { downloadTextFile } from '../utils/fileHelpers';
-import { repairLenientJson } from '../utils/jsonRepair';
+import { detectDuplicateJsonKeys, repairLenientJson } from '../utils/jsonRepair';
 import {
   SAMPLE_JSON,
   SAMPLE_YAML,
@@ -175,7 +176,7 @@ export function JsonYamlConverter({
 
   const handleFormatJson = () => {
     setJsonPretty(true);
-    if (activeDirection === 'yaml-to-json' && yamlText.trim() && !jsonText.trim()) {
+    if (autoSync && activeDirection === 'yaml-to-json' && yamlText.trim() && !jsonText.trim()) {
       runYamlToJson(yamlText, { pretty: true });
       return;
     }
@@ -214,6 +215,16 @@ export function JsonYamlConverter({
     [activeDirection, jsonText, jsonError]
   );
 
+  const unsafeJsonBreakdown = useMemo(
+    () => classifyUnsafePrecisionNumbers(unsafeJsonNumbers),
+    [unsafeJsonNumbers]
+  );
+
+  const duplicateJsonKeys = useMemo(
+    () => (!jsonError ? detectDuplicateJsonKeys(jsonText, 5) : []),
+    [jsonText, jsonError]
+  );
+
   const unsafeYamlNumbers = useMemo(
     () =>
       activeDirection === 'yaml-to-json' && !yamlError
@@ -222,12 +233,31 @@ export function JsonYamlConverter({
     [activeDirection, yamlText, yamlError]
   );
 
+  const unsafeYamlBreakdown = useMemo(
+    () => classifyUnsafePrecisionNumbers(unsafeYamlNumbers),
+    [unsafeYamlNumbers]
+  );
+
+  const formatPrecisionWarning = (intCount: number, decimalCount: number) => {
+    if (intCount > 0 && decimalCount > 0) {
+      return t.unsafeMixedPrecisionWarning(intCount, decimalCount);
+    }
+    if (decimalCount > 0) {
+      return t.unsafeDecimalWarning(decimalCount);
+    }
+    return t.unsafeIntWarning(intCount);
+  };
+
   const handleProtectJsonNumbers = () => {
     const res = stringifyUnsafePrecisionNumbers(jsonText);
     if (res.count === 0) return;
     setActiveDirection('json-to-yaml');
     setJsonText(res.output);
-    runJsonToYaml(res.output);
+    if (autoSync) {
+      runJsonToYaml(res.output);
+    } else {
+      setJsonError(null);
+    }
     onToast(t.toastLongIdsProtected(res.count), 'info');
   };
 
@@ -237,7 +267,11 @@ export function JsonYamlConverter({
     if (res.count === 0) return;
     setActiveDirection('yaml-to-json');
     setYamlText(res.output);
-    runYamlToJson(res.output);
+    if (autoSync) {
+      runYamlToJson(res.output);
+    } else {
+      setYamlError(null);
+    }
     onToast(t.toastLongIdsProtected(res.count), 'info');
   };
 
@@ -249,7 +283,11 @@ export function JsonYamlConverter({
     }
     setActiveDirection('json-to-yaml');
     setJsonText(res.repaired);
-    runJsonToYaml(res.repaired);
+    if (autoSync) {
+      runJsonToYaml(res.repaired);
+    } else {
+      setJsonError(null);
+    }
     onToast(t.toastJsonRepaired, 'info');
   };
 
@@ -257,24 +295,40 @@ export function JsonYamlConverter({
     if (/\.ya?ml$/i.test(fileName)) {
       setActiveDirection('yaml-to-json');
       setYamlText(content);
-      runYamlToJson(content);
+      if (autoSync) {
+        runYamlToJson(content);
+      } else {
+        setYamlError(null);
+      }
       return;
     }
     setActiveDirection('json-to-yaml');
     setJsonText(content);
-    runJsonToYaml(content);
+    if (autoSync) {
+      runJsonToYaml(content);
+    } else {
+      setJsonError(null);
+    }
   };
 
   const handleUploadOnYamlPane = (content: string, fileName: string) => {
     if (/\.json$/i.test(fileName)) {
       setActiveDirection('json-to-yaml');
       setJsonText(content);
-      runJsonToYaml(content);
+      if (autoSync) {
+        runJsonToYaml(content);
+      } else {
+        setJsonError(null);
+      }
       return;
     }
     setActiveDirection('yaml-to-json');
     setYamlText(content);
-    runYamlToJson(content);
+    if (autoSync) {
+      runYamlToJson(content);
+    } else {
+      setYamlError(null);
+    }
   };
 
   const handlePaneDrop = async (
@@ -353,13 +407,21 @@ export function JsonYamlConverter({
             onLoadSample={() => {
               setActiveDirection('json-to-yaml');
               setJsonText(SAMPLE_JSON);
-              runJsonToYaml(SAMPLE_JSON);
+              if (autoSync) {
+                runJsonToYaml(SAMPLE_JSON);
+              } else {
+                setJsonError(null);
+              }
               onToast(t.toastJsonSampleLoaded, 'info');
             }}
             onPasteValue={(text) => {
               setActiveDirection('json-to-yaml');
               setJsonText(text);
-              runJsonToYaml(text);
+              if (autoSync) {
+                runJsonToYaml(text);
+              } else {
+                setJsonError(null);
+              }
             }}
             onUploadFile={handleUploadOnJsonPane}
             onDownload={() => {
@@ -368,10 +430,12 @@ export function JsonYamlConverter({
             }}
             onClear={() => {
               setJsonText('');
-              setYamlText('');
               setJsonError(null);
-              setYamlError(null);
-              setYamlNonJsonFloatCount(0);
+              if (autoSync) {
+                setYamlText('');
+                setYamlError(null);
+                setYamlNonJsonFloatCount(0);
+              }
             }}
             onToast={onToast}
             extraActions={
@@ -400,18 +464,32 @@ export function JsonYamlConverter({
             />
           </div>
           {unsafeJsonNumbers.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
               <span className="inline-flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>{t.unsafeIntWarning(unsafeJsonNumbers.length)}</span>
+                <span>
+                  {formatPrecisionWarning(
+                    unsafeJsonBreakdown.intCount,
+                    unsafeJsonBreakdown.decimalCount
+                  )}
+                </span>
               </span>
               <button
                 type="button"
                 onClick={handleProtectJsonNumbers}
-                className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
+                className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
               >
                 {t.protectLongIdsBtn}
               </button>
+            </div>
+          )}
+          {duplicateJsonKeys.length > 0 && (
+            <div
+              role="status"
+              className="flex items-center gap-1.5 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.duplicateJsonKeyWarning(duplicateJsonKeys.join(', '))}</span>
             </div>
           )}
         </section>
@@ -430,7 +508,17 @@ export function JsonYamlConverter({
                   <input
                     type="checkbox"
                     checked={autoSync}
-                    onChange={(e) => setAutoSync(e.target.checked)}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setAutoSync(next);
+                      if (next) {
+                        if (activeDirection === 'json-to-yaml' && jsonText.trim()) {
+                          runJsonToYaml(jsonText);
+                        } else if (activeDirection === 'yaml-to-json' && yamlText.trim()) {
+                          runYamlToJson(yamlText);
+                        }
+                      }
+                    }}
                     className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-500"
                   />
                   <span>{t.liveSync}</span>
@@ -639,13 +727,21 @@ export function JsonYamlConverter({
             onLoadSample={() => {
               setActiveDirection('yaml-to-json');
               setYamlText(SAMPLE_YAML);
-              runYamlToJson(SAMPLE_YAML);
+              if (autoSync) {
+                runYamlToJson(SAMPLE_YAML);
+              } else {
+                setYamlError(null);
+              }
               onToast(t.toastYamlSampleLoaded, 'info');
             }}
             onPasteValue={(text) => {
               setActiveDirection('yaml-to-json');
               setYamlText(text);
-              runYamlToJson(text);
+              if (autoSync) {
+                runYamlToJson(text);
+              } else {
+                setYamlError(null);
+              }
             }}
             onUploadFile={handleUploadOnYamlPane}
             onDownload={() => {
@@ -654,10 +750,12 @@ export function JsonYamlConverter({
             }}
             onClear={() => {
               setYamlText('');
-              setJsonText('');
-              setJsonError(null);
               setYamlError(null);
               setYamlNonJsonFloatCount(0);
+              if (autoSync) {
+                setJsonText('');
+                setJsonError(null);
+              }
             }}
             onToast={onToast}
           />
@@ -673,15 +771,20 @@ export function JsonYamlConverter({
             />
           </div>
           {unsafeYamlNumbers.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300">
               <span className="inline-flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>{t.unsafeIntWarning(unsafeYamlNumbers.length)}</span>
+                <span>
+                  {formatPrecisionWarning(
+                    unsafeYamlBreakdown.intCount,
+                    unsafeYamlBreakdown.decimalCount
+                  )}
+                </span>
               </span>
               <button
                 type="button"
                 onClick={handleProtectYamlNumbers}
-                className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
+                className="cursor-pointer rounded-md bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-200"
               >
                 {t.protectLongIdsBtn}
               </button>

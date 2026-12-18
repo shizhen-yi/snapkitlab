@@ -27,6 +27,8 @@ export type PageId =
   | 'guide-flatten-nested-json'
   | 'guide-csv-utf8-bom'
   | 'guide-yaml-norway-problem'
+  | 'guide-wps-excel-date-timezone-shift'
+  | 'guide-openai-anthropic-gemini-batch-api-comparison'
   | 'about'
   | 'privacy'
   | 'terms';

@@ -1,7 +1,7 @@
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 
-function isUnsafeIntegerToken(token: string): boolean {
+export function isUnsafeIntegerToken(token: string): boolean {
   // Only pure integers (optional leading '-'), never floats or exponents
   if (!/^-?\d+$/.test(token)) return false;
   const digitCount = token[0] === '-' ? token.length - 1 : token.length;
@@ -12,6 +12,33 @@ function isUnsafeIntegerToken(token: string): boolean {
   } catch {
     return false;
   }
+}
+
+export interface UnsafePrecisionBreakdown {
+  intCount: number;
+  decimalCount: number;
+  totalCount: number;
+}
+
+/**
+ * Classifies detected unsafe numeric tokens into long integers (>15 digits) vs
+ * high-precision decimals (>15 significant digits) so UI warnings stay accurate.
+ */
+export function classifyUnsafePrecisionNumbers(tokens: string[]): UnsafePrecisionBreakdown {
+  let intCount = 0;
+  let decimalCount = 0;
+  for (const token of tokens) {
+    if (isUnsafeIntegerToken(token)) {
+      intCount++;
+    } else if (isUnsafeHighPrecisionDecimal(token)) {
+      decimalCount++;
+    }
+  }
+  return {
+    intCount,
+    decimalCount,
+    totalCount: intCount + decimalCount,
+  };
 }
 
 /**

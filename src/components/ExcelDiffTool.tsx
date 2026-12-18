@@ -587,6 +587,20 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
               <span>{state.error}</span>
             </div>
           )}
+          {(isA ? quoteWarningA : quoteWarningB).hasUnclosedQuote && (
+            <div
+              role="status"
+              className="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                {t.csvMalformedQuoteWarningForSide(
+                  isA ? t.diffTableALabel : t.diffTableBLabel,
+                  (isA ? quoteWarningA : quoteWarningB).firstMalformedLine
+                )}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -869,11 +883,21 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                 {t.diffEmptyKeyWarning(summary.emptyKeyRowCount)}
               </span>
             )}
-            {(quoteWarningA.hasUnclosedQuote || quoteWarningB.hasUnclosedQuote) && (
-              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
-                <AlertTriangle className="h-3 w-3" />
-                {t.csvMalformedQuoteWarning(
-                  quoteWarningA.firstMalformedLine ?? quoteWarningB.firstMalformedLine
+            {quoteWarningA.hasUnclosedQuote && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                {t.csvMalformedQuoteWarningForSide(
+                  t.diffTableALabel,
+                  quoteWarningA.firstMalformedLine
+                )}
+              </span>
+            )}
+            {quoteWarningB.hasUnclosedQuote && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                {t.csvMalformedQuoteWarningForSide(
+                  t.diffTableBLabel,
+                  quoteWarningB.firstMalformedLine
                 )}
               </span>
             )}
@@ -961,12 +985,12 @@ export function ExcelDiffTool({ t, onToast }: ExcelDiffToolProps) {
                         <span>{col}</span>
                         {isAdded && (
                           <span className="ml-1.5 rounded bg-emerald-500/15 px-1 py-0.2 text-[9px] text-emerald-700 dark:text-emerald-300">
-                            +B
+                            {t.diffColOnlyBBadge}
                           </span>
                         )}
                         {isRemoved && (
                           <span className="ml-1.5 rounded bg-rose-500/15 px-1 py-0.2 text-[9px] text-rose-700 dark:text-rose-300">
-                            -A
+                            {t.diffColOnlyABadge}
                           </span>
                         )}
                       </th>
