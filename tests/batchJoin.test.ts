@@ -416,3 +416,44 @@ test('8. 50%-off Batch cost estimator computes accurate reference USD across pro
   // Unknown model -> 0
   assert.equal(estimateBatchCostUsd('local-llama-3', 10000, 5000), 0);
 });
+
+test('request display labels never hide a real request or take its response', () => {
+  const real = '{"custom_id":"(line-1)","body":{"messages":[{"role":"user","content":"real"}]}}';
+  const requests = '{"body":{"messages":[{"role":"user","content":"unkeyed"}]}}\n' + real;
+  const response = {
+    custom_id: '(line-1)',
+    response: { status_code: 200, body: { choices: [{ message: { content: 'done' } }] } },
+  };
+  const result = reconcileAiBatchDataset([response], requests);
+  assert.equal(result.summary.reconciliation?.duplicateRequestCount, 0);
+  assert.equal(result.summary.reconciliation?.missingRequestIdCount, 1);
+  assert.deepEqual(
+    result.preview.rows.map((row) => [row.request_prompt, row.match_status]),
+    [['unkeyed', 'missing_response'], ['real', 'ok']]
+  );
+  const missing = reconcileAiBatchDataset([], requests);
+  assert.equal(missing.retryJsonl, real);
+});
+
+test('an unkeyed response cannot satisfy a request named like its display label', () => {
+  const real = '{"custom_id":"(response-1)","body":{"model":"sample"}}';
+  const unkeyed = { response: { status_code: 200, body: { choices: [{ message: { content: 'a' } }] } } };
+  const result = reconcileAiBatchDataset([unkeyed], real);
+  assert.equal(result.summary.reconciliation?.matchedCount, 0);
+  assert.equal(result.summary.reconciliation?.orphanResponseCount, 1);
+  assert.deepEqual(result.preview.rows.map((row) => row.match_status), ['missing_response', 'orphan_response']);
+  assert.equal(result.retryJsonl, real);
+});
+
+test('a real placeholder-shaped response ID still matches and only real duplicates group', () => {
+  const id = '(response-1)';
+  const unkeyed = { response: { status_code: 200, body: { choices: [{ message: { content: 'a' } }] } } };
+  const keyed = { ...unkeyed, custom_id: id };
+  const requests = JSON.stringify({ custom_id: id, body: { model: 'sample' } });
+  const result = reconcileAiBatchDataset([unkeyed, keyed, keyed], requests);
+  assert.equal(result.summary.reconciliation?.duplicateResponseCount, 1);
+  assert.equal(result.summary.reconciliation?.orphanResponseCount, 1);
+  assert.deepEqual(result.preview.rows.map((row) => row.match_status), ['ok', 'ok', 'orphan_response']);
+  assert.equal(result.preview.rows[2].duplicate_flag, null);
+  assert.equal(result.retryJsonl, '');
+});

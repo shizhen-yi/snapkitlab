@@ -1309,17 +1309,19 @@ export function reconcileAiBatchDataset(
       : 'openai-batch';
 
   // Index requests by custom_id preserving submission order
-  const reqCountById = new Map<string, number>();
-  const firstReqById = new Map<string, ParsedBatchRequest>();
-  const orderedUniqueReqIds: string[] = [];
+  // Display labels like "(line-1)" are valid explicit IDs too. A fresh
+  // symbol keeps each unkeyed row isolated, even across the two files.
+  type JoinKey = string | symbol;
+  const reqCountById = new Map<JoinKey, number>();
+  const firstReqById = new Map<JoinKey, ParsedBatchRequest>();
   let duplicateRequestCount = 0;
 
   for (const req of parsedReq.requests) {
-    const prevCount = reqCountById.get(req.customId) ?? 0;
-    reqCountById.set(req.customId, prevCount + 1);
+    const key = req.hasExplicitId ? req.customId : Symbol();
+    const prevCount = reqCountById.get(key) ?? 0;
+    reqCountById.set(key, prevCount + 1);
     if (prevCount === 0) {
-      firstReqById.set(req.customId, req);
-      orderedUniqueReqIds.push(req.customId);
+      firstReqById.set(key, req);
     } else {
       duplicateRequestCount++;
     }
@@ -1327,6 +1329,7 @@ export function reconcileAiBatchDataset(
 
   // Parse all response records (output.jsonl + error.jsonl) and group by custom_id
   interface ExtractedResponse {
+    key: JoinKey;
     customId: string;
     row: Record<string, unknown>;
     ok: boolean;
@@ -1340,7 +1343,7 @@ export function reconcileAiBatchDataset(
     estimatedCostUsd: number;
   }
 
-  const responsesById = new Map<string, ExtractedResponse[]>();
+  const responsesById = new Map<JoinKey, ExtractedResponse[]>();
   const orderedOrphanResponses: ExtractedResponse[] = [];
   let duplicateResponseCount = 0;
   let totalPromptTokens = 0;
@@ -1361,10 +1364,9 @@ export function reconcileAiBatchDataset(
         : extractOpenAiBatchRow(rec);
 
     const rawId = extracted.row.custom_id;
-    const customId =
-      rawId !== undefined && rawId !== null && String(rawId).trim() !== ''
-        ? String(rawId)
-        : `(response-${i + 1})`;
+    const hasId = rawId !== undefined && rawId !== null && String(rawId).trim() !== '';
+    const customId = hasId ? String(rawId) : `(response-${i + 1})`;
+    const key = hasId ? customId : Symbol();
 
     totalPromptTokens += extracted.promptTokens;
     totalCompletionTokens += extracted.completionTokens;
@@ -1375,6 +1377,7 @@ export function reconcileAiBatchDataset(
     if (!extracted.ok) totalErrResponses++;
 
     const entry: ExtractedResponse = {
+      key,
       customId,
       row: extracted.row,
       ok: extracted.ok,
@@ -1388,15 +1391,15 @@ export function reconcileAiBatchDataset(
       estimatedCostUsd: extracted.estimatedCostUsd,
     };
 
-    const existing = responsesById.get(customId);
+    const existing = responsesById.get(key);
     if (existing) {
       existing.push(entry);
       duplicateResponseCount++;
     } else {
-      responsesById.set(customId, [entry]);
+      responsesById.set(key, [entry]);
     }
 
-    if (!firstReqById.has(customId)) {
+    if (!firstReqById.has(key)) {
       orderedOrphanResponses.push(entry);
     }
   }
@@ -1466,10 +1469,10 @@ export function reconcileAiBatchDataset(
     return row;
   };
 
-  for (const customId of orderedUniqueReqIds) {
-    const req = firstReqById.get(customId)!;
-    const isDupReq = (reqCountById.get(customId) ?? 0) > 1;
-    const resList = responsesById.get(customId);
+  for (const [key, req] of firstReqById) {
+    const { customId } = req;
+    const isDupReq = (reqCountById.get(key) ?? 0) > 1;
+    const resList = responsesById.get(key);
 
     if (!req.hasExplicitId) {
       missingRequestIdCount++;
@@ -1539,7 +1542,7 @@ export function reconcileAiBatchDataset(
 
   // Append any responses whose custom_id was not present in input.jsonl
   for (const orphan of orderedOrphanResponses) {
-    const isDupRes = (responsesById.get(orphan.customId)?.length ?? 0) > 1;
+    const isDupRes = (responsesById.get(orphan.key)?.length ?? 0) > 1;
     joinedRows.push(
       buildRow(
         orphan.customId,
@@ -1570,7 +1573,7 @@ export function reconcileAiBatchDataset(
       reconciliation: {
         active: true,
         requestCount: parsedReq.requests.length,
-        uniqueRequestCount: orderedUniqueReqIds.length,
+        uniqueRequestCount: firstReqById.size,
         responseCount: combinedResponseItems.length,
         errorFileCount: parsedErrFile.items.length,
         matchedCount,
